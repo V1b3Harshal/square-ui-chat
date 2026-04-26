@@ -1,6 +1,8 @@
 import { pusherServer } from "@/lib/pusher";
 import { Redis } from "@upstash/redis";
 
+export const runtime = "edge";
+
 const redis = Redis.fromEnv();
 
 export async function POST(req: Request) {
