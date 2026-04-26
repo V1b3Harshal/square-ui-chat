@@ -138,7 +138,10 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession }: ChatMainProps
         body: JSON.stringify({ messages: newMessages }),
       });
 
-      if (!response.ok) throw new Error("Failed to fetch response");
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(errText);
+      }
 
       const reader = response.body?.getReader();
       const decoder = new TextDecoder();
@@ -170,10 +173,10 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession }: ChatMainProps
           }
         }
       }
-    } catch (error) {
+    } catch (error: any) {
       setMessages((prev) =>
         prev.map((msg) =>
-          msg.id === aiMessageId ? { ...msg, content: "Error connecting to AI." } : msg
+          msg.id === aiMessageId ? { ...msg, content: error.message || "Error connecting to AI." } : msg
         )
       );
     }
