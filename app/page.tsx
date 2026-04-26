@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/button";
 import { GridPattern } from "@/components/ui/grid-pattern";
 import { MenuIcon, Github } from "lucide-react";
 import Link from "next/link";
-import { CouponBanner } from "@/components/chat/coupon-banner";
+import { OnboardingModal } from "@/components/chat/onboarding-modal";
 
 export default function ChatPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isGhostMode, setIsGhostMode] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(true);
+  const [userName, setUserName] = useState("User");
 
   useEffect(() => {
     if (!isGhostMode || !sessionId) return;
@@ -46,20 +48,26 @@ export default function ChatPage() {
     window.location.reload(); // Refresh app when session ends
   }, []);
 
+  const handleOnboardingComplete = (name: string) => {
+    setUserName(name);
+    setShowOnboarding(false);
+  };
+
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background">
+      {showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
       
       <div className="flex flex-1 overflow-hidden">
-        <div className="hidden md:block w-64 border-r border-border">
-          <ChatSidebar />
+        <div className="hidden md:block w-64 border-r border-border z-10 bg-sidebar">
+          <ChatSidebar userName={userName} />
         </div>
 
         <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
           <SheetContent
             side="left"
-            className="w-64 p-0 border-none [&>button]:hidden"
+            className="w-64 p-0 border-none [&>button]:hidden z-50"
           >
-            <ChatSidebar />
+            <ChatSidebar userName={userName} />
           </SheetContent>
         </Sheet>
 
@@ -95,6 +103,7 @@ export default function ChatPage() {
               <ChatMain 
                 isGhostMode={isGhostMode} 
                 sessionId={sessionId} 
+                userName={userName}
                 onEndSession={handleEndSession}  
                 onActivateGhost={handleGhostActivated}
               />

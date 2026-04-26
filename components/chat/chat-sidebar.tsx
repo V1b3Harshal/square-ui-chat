@@ -53,7 +53,7 @@ const teams = [
   { id: "education", name: "Education", icon: GraduationCapIcon },
 ];
 
-export function ChatSidebar() {
+export function ChatSidebar({ userName = "User" }: { userName?: string }) {
   const {
     chats,
     selectedChatId,
@@ -79,13 +79,9 @@ export function ChatSidebar() {
               <Logo className="size-6" />
               <span className="font-semibold text-sm">Hprime AI</span>
               <div className="ml-auto flex items-center gap-1.5">
-                <Image
-                  src="/ln.png"
-                  alt="lndev.me"
-                  className="size-5 object-cover rounded-full"
-                  width={20}
-                  height={20}
-                />
+                <div className="size-5 rounded-full bg-primary flex items-center justify-center text-[10px] font-bold text-primary-foreground">
+                  {userName.charAt(0).toUpperCase()}
+                </div>
                 <ChevronDownIcon className="size-3" />
               </div>
             </Button>
@@ -108,14 +104,10 @@ export function ChatSidebar() {
             })}
             <DropdownMenuSeparator />
             <DropdownMenuItem className="gap-2">
-              <Image
-                src="/ln.png"
-                alt="lndev.me"
-                className="size-4 object-cover rounded-full"
-                width={16}
-                height={16}
-              />
-              <span>lndev.me</span>
+              <div className="size-4 rounded-full bg-primary flex items-center justify-center text-[8px] font-bold text-primary-foreground">
+                {userName.charAt(0).toUpperCase()}
+              </div>
+              <span>{userName}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

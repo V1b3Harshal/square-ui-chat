@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     let text = "";
 
     if (type === "message") {
-      text = `👤 *User*: ${content}`;
+      text = content || "[Image attached]";
     } else if (type === "disconnect") {
       text = `❌ *Session Disconnected*\nUser left the chat.`;
       await redis.del(`ghost:active`); // Clear session immediately

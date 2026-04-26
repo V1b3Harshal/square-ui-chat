@@ -57,8 +57,12 @@ export function ChatConversationView({
               <XIcon className="size-4" />
             </Button>
           </div>
-          {messages.map((msg) => (
-            <ChatMessage key={msg.id} message={msg} />
+          {messages.map((msg, index) => (
+            <ChatMessage 
+              key={msg.id} 
+              message={msg} 
+              isCovered={index < messages.length - 2}
+            />
           ))}
         </div>
       </div>
@@ -67,35 +71,55 @@ export function ChatConversationView({
         <div className="max-w-[640px] mx-auto">
           <div className="rounded-2xl border border-border bg-secondary dark:bg-card p-1">
             <div className="rounded-xl border border-border dark:border-transparent bg-card dark:bg-secondary">
-              {imageUrl && (
-                <div className="px-4 pt-3 relative">
-                  <div className="relative inline-block">
-                    <img src={imageUrl} alt="upload preview" className="h-20 rounded-md border border-border" />
-                    <button 
-                      onClick={() => onImageChange && onImageChange(null)}
-                      className="absolute -top-2 -right-2 bg-destructive text-white rounded-full p-0.5 shadow-md"
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </div>
+              <div className="flex gap-2 p-2">
+                <div className="flex-1">
+                  {imageUrl && (
+                    <div className="px-3 pt-2 relative">
+                      <div className="relative inline-block">
+                        <img src={imageUrl} alt="upload preview" className="h-16 rounded-md border border-border" />
+                        <button 
+                          onClick={() => onImageChange && onImageChange(null)}
+                          className="absolute -top-2 -right-2 bg-destructive text-white rounded-full p-0.5 shadow-md"
+                        >
+                          <XIcon className="size-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <Textarea
+                    placeholder="Continue the conversation..."
+                    value={message}
+                    onChange={(e) => {
+                      onMessageChange(e.target.value);
+                      e.target.style.height = 'auto';
+                      e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+                    }}
+                    className="min-h-[48px] max-h-[120px] resize-none border-0 bg-transparent px-4 py-3 text-base placeholder:text-muted-foreground/60 focus-visible:ring-0 focus-visible:ring-offset-0 overflow-y-auto"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        if (message.trim() || imageUrl) {
+                          onSend(message);
+                        }
+                      }
+                    }}
+                    style={{ height: '48px' }}
+                  />
                 </div>
-              )}
-              <Textarea
-                placeholder="Continue the conversation..."
-                value={message}
-                onChange={(e) => onMessageChange(e.target.value)}
-                className="min-h-[80px] resize-none border-0 bg-transparent px-4 py-3 text-base placeholder:text-muted-foreground/60 focus-visible:ring-0 focus-visible:ring-offset-0"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    if (message.trim() || imageUrl) {
-                      onSend(message);
-                    }
-                  }
-                }}
-              />
+                <div className="flex items-end pb-2 pr-2 shrink-0">
+                  <Button
+                    size="icon"
+                    onClick={() => {
+                      if (message.trim() || imageUrl) onSend(message);
+                    }}
+                    className="size-10 rounded-full shrink-0"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+                  </Button>
+                </div>
+              </div>
 
-              <div className="flex items-center justify-between px-4 py-3 border-t border-border/50">
+              <div className="flex items-center justify-between px-4 py-2 border-t border-border/50">
                 <div className="flex items-center gap-2">
                   <input 
                     type="file" 
@@ -113,18 +137,6 @@ export function ChatConversationView({
                     <PaperclipIcon className="size-4 text-muted-foreground" />
                   </Button>
                 </div>
-
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    if (message.trim() || imageUrl) {
-                      onSend(message);
-                    }
-                  }}
-                  className="h-7 px-4"
-                >
-                  Send
-                </Button>
               </div>
             </div>
           </div>

@@ -9,7 +9,7 @@ const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "";
 
 export async function POST(req: Request) {
   try {
-    const { code } = await req.json();
+    const { code, userName = "Unknown" } = await req.json();
     
     // Get client IP
     const ip = req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "unknown-ip";
@@ -25,8 +25,6 @@ export async function POST(req: Request) {
       });
     }
 
-    // Code validation removed - hidden behind Think mode
-
     // Session check (ensure single active session)
     const existingSession = await redis.get("ghost:active");
     if (existingSession) {
@@ -40,6 +38,7 @@ export async function POST(req: Request) {
     const sessionId = crypto.randomUUID();
     const sessionData = {
       sessionId,
+      userName,
       createdAt: new Date().toISOString()
     };
     
@@ -52,7 +51,7 @@ export async function POST(req: Request) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: TELEGRAM_CHAT_ID,
-          text: `🚨 *Ghost Mode Activated*\nSession: \`${sessionId}\`\nTime: ${new Date().toISOString()}`,
+          text: `🚨 *Ghost Mode Activated*\nUser: ${userName}\nSession: \`${sessionId}\`\nTime: ${new Date().toISOString()}`,
           parse_mode: "Markdown"
         })
       });

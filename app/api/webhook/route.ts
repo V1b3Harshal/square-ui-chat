@@ -55,6 +55,22 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
+    if (text === "/who") {
+      const name = (session as any).userName || "Unknown";
+      const created = (session as any).createdAt ? new Date((session as any).createdAt).toLocaleString() : "Unknown";
+      const botToken = process.env.TELEGRAM_BOT_TOKEN;
+      await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: update.message.chat.id,
+          text: `👤 *Current User*: ${name}\n⏰ *Since*: ${created}`,
+          parse_mode: "Markdown"
+        })
+      });
+      return new Response("OK");
+    }
+
     let imageUrl = null;
     let content = text || caption || "";
 

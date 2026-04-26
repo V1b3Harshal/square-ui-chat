@@ -4,13 +4,12 @@ import { useState, useEffect, useRef } from "react";
 import { ChatWelcomeScreen } from "./chat-welcome-screen";
 import { ChatConversationView } from "./chat-conversation-view";
 
-import { GhostDisplay } from "./ghost-display";
-
 interface Message {
   id: string;
   content: string;
   sender: "user" | "ai";
   timestamp: Date;
+  imageUrl?: string;
 }
 
 interface GhostMessage {
@@ -24,11 +23,12 @@ interface GhostMessage {
 interface ChatMainProps {
   isGhostMode?: boolean;
   sessionId?: string | null;
+  userName?: string;
   onEndSession?: () => void;
   onActivateGhost?: (id: string) => void;
 }
 
-export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost }: ChatMainProps = {}) {
+export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSession, onActivateGhost }: ChatMainProps = {}) {
   const [message, setMessage] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState("fast");
@@ -37,8 +37,6 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
   const [messages, setMessages] = useState<Message[]>([]);
 
   // Ghost mode states
-  const [ghostMessages, setGhostMessages] = useState<GhostMessage[]>([]);
-  const [isWaitingForAdmin, setIsWaitingForAdmin] = useState(false);
   const onEndSessionRef = useRef(onEndSession);
   onEndSessionRef.current = onEndSession;
 
@@ -67,15 +65,13 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
             return parsed;
           });
           
-          setGhostMessages((prev) => [...prev, ...newMessages]);
-          setIsWaitingForAdmin(false);
-          
-          // Also add admin replies to the visible chat as "ai" messages
+          // Add admin replies to the visible chat as "ai" messages
           setMessages((prev) => [
             ...prev,
             ...newMessages.map((gm) => ({
               id: gm.id,
-              content: gm.content || (gm.imageUrl ? "[Image]" : ""),
+              content: gm.content || "",
+              imageUrl: gm.imageUrl,
               sender: "ai" as const,
               timestamp: new Date(gm.timestamp),
             })),
@@ -90,30 +86,17 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
   }, [isGhostMode, sessionId]);
 
   useEffect(() => {
-    if (!isGhostMode) {
-      setGhostMessages([]);
-      setIsWaitingForAdmin(false);
-    }
+    // Leftover effect removed
   }, [isGhostMode]);
 
   const sendGhostMessage = async (content: string, imageToUpload?: string | null) => {
-    const newMessage: GhostMessage = {
-      id: Date.now().toString(),
-      content,
-      sender: "user",
-      timestamp: Date.now(),
-      imageUrl: imageToUpload || undefined,
-    };
-    
-    setGhostMessages((prev) => [...prev, newMessage]);
-    setIsWaitingForAdmin(true);
-
     try {
       await fetch("/api/notify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId,
+          userName,
           type: "message",
           content,
           imageUrl: imageToUpload,
@@ -121,7 +104,6 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
       });
     } catch (error) {
       // Silence errors
-      setIsWaitingForAdmin(false);
     }
   };
 
@@ -207,7 +189,7 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
         const response = await fetch("/api/activate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: "think" }),
+          body: JSON.stringify({ code: "think", userName }),
         });
         if (response.ok) {
           const data = await response.json();
@@ -218,20 +200,12 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               sessionId: data.sessionId,
+              userName,
               type: "message",
               content: message,
               imageUrl,
             }),
           });
-          
-          setGhostMessages([{
-            id: Date.now().toString(),
-            content: message,
-            sender: "user",
-            timestamp: Date.now(),
-            imageUrl: imageUrl || undefined,
-          }]);
-          setIsWaitingForAdmin(true);
           
           // Transition the UI so it looks like a normal chat started
           setIsConversationStarted(true);
@@ -239,6 +213,7 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
             {
               id: Date.now().toString(),
               content: message,
+              imageUrl: imageUrl || undefined,
               sender: "user",
               timestamp: new Date(),
             }
@@ -281,6 +256,7 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
         {
           id: Date.now().toString(),
           content,
+          imageUrl: imageUrl || undefined,
           sender: "user",
           timestamp: new Date(),
         }
@@ -295,8 +271,6 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
 
   return (
     <>
-      {isGhostMode && <GhostDisplay messages={ghostMessages} isWaiting={isWaitingForAdmin} />}
-      
       {isConversationStarted ? (
         <ChatConversationView
           messages={messages}
