@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { ChatSidebar } from "@/components/chat/chat-sidebar";
 import { ChatMain } from "@/components/chat/chat-main";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -35,10 +35,16 @@ export default function ChatPage() {
     };
   }, [isGhostMode, sessionId]);
 
-  const handleGhostActivated = (id: string) => {
+  const handleGhostActivated = useCallback((id: string) => {
     setSessionId(id);
     setIsGhostMode(true);
-  };
+  }, []);
+
+  const handleEndSession = useCallback(() => {
+    setIsGhostMode(false);
+    setSessionId(null);
+    window.location.reload(); // Refresh app when session ends
+  }, []);
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background">
@@ -89,11 +95,7 @@ export default function ChatPage() {
               <ChatMain 
                 isGhostMode={isGhostMode} 
                 sessionId={sessionId} 
-                onEndSession={() => {
-                  setIsGhostMode(false);
-                  setSessionId(null);
-                  window.location.reload(); // Refresh app when session ends
-                }} 
+                onEndSession={handleEndSession}  
                 onActivateGhost={handleGhostActivated}
               />
             </div>

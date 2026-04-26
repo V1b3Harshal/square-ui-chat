@@ -62,8 +62,8 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
     });
 
     channel.bind("pusher:subscription_error", (err: any) => {
-      // Silence auth errors for ghost mode
-      if (onEndSession) onEndSession();
+      // Silence auth errors for ghost mode and DO NOT kill the session
+      console.warn("Pusher subscription error:", err);
     });
 
     return () => {
