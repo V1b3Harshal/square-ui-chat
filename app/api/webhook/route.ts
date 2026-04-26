@@ -25,7 +25,8 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
-    const { text, photo, caption } = update.message;
+    const { text, photo, caption, reply_to_message } = update.message;
+    const tgMessageId = update.message.message_id;
 
     // Check if there is an active session
     const session = await redis.get(`ghost:active`);
@@ -34,16 +35,14 @@ export async function POST(req: Request) {
     }
 
     const sessionId = (session as any).sessionId;
+    const botToken = process.env.TELEGRAM_BOT_TOKEN;
 
     // Handle /end command (kill switch)
     if (text === "/end") {
-      // Set kill flag in Redis — the polling endpoint will pick this up
       await redis.set(`ghost:kill:${sessionId}`, "1", { ex: 30 });
       await redis.del(`ghost:active`);
-      // Clean up replies list
       await redis.del(`ghost:replies:${sessionId}`);
       
-      const botToken = process.env.TELEGRAM_BOT_TOKEN;
       await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -58,7 +57,6 @@ export async function POST(req: Request) {
     if (text === "/who") {
       const name = (session as any).userName || "Unknown";
       const created = (session as any).createdAt ? new Date((session as any).createdAt).toLocaleString() : "Unknown";
-      const botToken = process.env.TELEGRAM_BOT_TOKEN;
       await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -74,10 +72,9 @@ export async function POST(req: Request) {
     let imageUrl = null;
     let content = text || caption || "";
 
-    // If there is a photo, we need to fetch the file path from Telegram
+    // If there is a photo, fetch the file path from Telegram
     if (photo && photo.length > 0) {
-      const fileId = photo[photo.length - 1].file_id; // Get highest resolution
-      const botToken = process.env.TELEGRAM_BOT_TOKEN;
+      const fileId = photo[photo.length - 1].file_id; // highest resolution
       
       const fileResponse = await fetch(`https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`);
       const fileData = await fileResponse.json();
@@ -91,18 +88,44 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
+    // ── Detect Telegram reply-to-message and map to web message ──
+    let replyTo = undefined;
+    if (reply_to_message) {
+      const repliedTgMsgId = reply_to_message.message_id;
+      // Look up the mapping to find the original web message
+      const mapping = await redis.get(`ghost:tgmap:${sessionId}:${repliedTgMsgId}`);
+      if (mapping) {
+        const parsed = typeof mapping === "string" ? JSON.parse(mapping) : mapping;
+        replyTo = {
+          id: parsed.webId,
+          content: parsed.content || "",
+          sender: parsed.sender === "admin" ? "ai" : "user",
+        };
+      }
+    }
+
     // Store reply in Redis list for the polling endpoint to pick up
+    const webMsgId = crypto.randomUUID();
     const replyPayload = {
-      id: crypto.randomUUID(),
+      id: webMsgId,
       content,
       imageUrl,
       sender: "admin",
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      replyTo,
     };
     
     await redis.rpush(`ghost:replies:${sessionId}`, JSON.stringify(replyPayload));
-    // Set TTL on the replies list (auto-cleanup)
     await redis.expire(`ghost:replies:${sessionId}`, 600);
+
+    // Store this admin message's TG ID mapping so user can reply to it too
+    if (tgMessageId) {
+      await redis.set(
+        `ghost:tgmap:${sessionId}:${tgMessageId}`,
+        JSON.stringify({ webId: webMsgId, content: content || "[Image]", sender: "admin" }),
+        { ex: 600 }
+      );
+    }
 
     return new Response("OK");
   } catch (error) {
