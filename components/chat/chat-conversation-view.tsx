@@ -47,14 +47,6 @@ export function ChatConversationView({
 
   const [replyingTo, setReplyingTo] = useState<ReplyTo | null>(null);
   const [privacyMode, setPrivacyMode] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Auto-focus textarea on mount (opens keyboard instantly for emergency chat)
-  useEffect(() => {
-    setTimeout(() => {
-      textareaRef.current?.focus();
-    }, 300);
-  }, []);
 
   // Auto-scroll to bottom when messages change
   useEffect(() => {
@@ -62,27 +54,6 @@ export function ChatConversationView({
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages]);
-
-  // Keyboard-aware: adjust layout when virtual keyboard opens on mobile
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv || !containerRef.current) return;
-
-    const handleResize = () => {
-      if (containerRef.current) {
-        // Set container height to match visual viewport (excludes keyboard)
-        containerRef.current.style.height = `${vv.height}px`;
-      }
-      // Also scroll to bottom when keyboard appears
-      if (scrollRef.current) {
-        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-      }
-    };
-
-    vv.addEventListener("resize", handleResize);
-    handleResize(); // initial call
-    return () => vv.removeEventListener("resize", handleResize);
-  }, []);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -127,7 +98,7 @@ export function ChatConversationView({
   };
 
   return (
-    <div ref={containerRef} className="flex h-full flex-col">
+    <div className="flex h-full flex-col">
       {/* ── Header bar ── */}
       <div className="flex items-center justify-between px-4 py-2 border-b border-border/50">
         <div className="flex-1" />

@@ -96,10 +96,10 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
           <button
             onClick={() => onScrollToMessage?.(message.replyTo!.id)}
             className={cn(
-              "text-left text-xs px-3 py-1.5 rounded-lg border-l-2 transition-colors w-full",
+              "text-left text-xs px-3 py-1.5 rounded-lg border-l-2 transition-colors",
               message.sender === "user"
-                ? "bg-white/25 border-white/50 text-white"
-                : "bg-primary/10 border-primary text-foreground dark:bg-primary/20 dark:text-foreground"
+                ? "bg-primary/20 border-primary-foreground/40 text-primary-foreground/70"
+                : "bg-muted border-primary/40 text-muted-foreground"
             )}
           >
             <span className="font-semibold block text-[11px]">
