@@ -17,6 +17,7 @@ interface Message {
   timestamp: Date;
   imageUrl?: string;
   replyTo?: ReplyTo;
+  reaction?: string | null;
 }
 
 interface GhostMessage {
@@ -66,34 +67,40 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           return;
         }
         
-        // Process new admin messages
+        // Process new admin messages and events
         if (data.messages && data.messages.length > 0) {
-          const newMessages: GhostMessage[] = data.messages.map((m: any) => {
-            const parsed = typeof m === "string" ? JSON.parse(m) : m;
-            return parsed;
-          });
+          const events = data.messages.map((m: any) => typeof m === "string" ? JSON.parse(m) : m);
           
-          // Add admin replies to the visible chat as "ai" messages
-          setMessages((prev) => [
-            ...prev,
-            ...newMessages.map((gm) => ({
-              id: gm.id,
-              content: gm.content || "",
-              imageUrl: gm.imageUrl,
-              sender: "ai" as const,
-              timestamp: new Date(gm.timestamp),
-              replyTo: gm.replyTo ? {
-                id: gm.replyTo.id,
-                content: gm.replyTo.content,
-                sender: gm.replyTo.sender === "user" ? ("user" as const) : ("ai" as const)
-              } : undefined,
-            })),
-          ]);
+          setMessages((prev) => {
+            let nextMessages = [...prev];
+            
+            for (const ev of events) {
+              if (ev.type === "reaction") {
+                nextMessages = nextMessages.map(msg => 
+                  msg.id === ev.targetId ? { ...msg, reaction: ev.emoji } : msg
+                );
+              } else {
+                nextMessages.push({
+                  id: ev.id,
+                  content: ev.content || "",
+                  imageUrl: ev.imageUrl,
+                  sender: "ai" as const,
+                  timestamp: new Date(ev.timestamp),
+                  replyTo: ev.replyTo ? {
+                    id: ev.replyTo.id,
+                    content: ev.replyTo.content,
+                    sender: ev.replyTo.sender === "user" ? ("user" as const) : ("ai" as const)
+                  } : undefined,
+                });
+              }
+            }
+            return nextMessages;
+          });
         }
       } catch (err) {
         // Silence polling errors
       }
-    }, 1500); // Poll every 1.5 seconds
+    }, 800); // Poll every 800ms for lower latency
 
     return () => clearInterval(pollInterval);
   }, [isGhostMode, sessionId]);
@@ -119,6 +126,24 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
       });
     } catch (error) {
       // Silence errors
+    }
+  };
+
+  const handleReaction = async (targetId: string, emoji: string | null) => {
+    setMessages(prev => prev.map(msg => msg.id === targetId ? { ...msg, reaction: emoji } : msg));
+    if (isGhostMode) {
+      try {
+        await fetch("/api/notify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId,
+            type: "reaction",
+            targetId,
+            emoji
+          })
+        });
+      } catch {}
     }
   };
 
@@ -319,6 +344,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           onReset={handleReset}
           imageUrl={imageUrl}
           onImageChange={setImageUrl}
+          onReaction={handleReaction}
         />
       ) : (
         <ChatWelcomeScreen

@@ -29,6 +29,7 @@ interface ChatConversationViewProps {
   onReset: () => void;
   imageUrl?: string | null;
   onImageChange?: (url: string | null) => void;
+  onReaction?: (messageId: string, emoji: string | null) => void;
 }
 
 export function ChatConversationView({
@@ -39,6 +40,7 @@ export function ChatConversationView({
   onReset,
   imageUrl,
   onImageChange,
+  onReaction,
 }: ChatConversationViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -100,29 +102,29 @@ export function ChatConversationView({
   return (
     <div className="flex h-full flex-col">
       {/* ── Header bar ── */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border/50">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 sticky top-0 z-50 bg-background/80 backdrop-blur-md shadow-sm">
         <div className="flex-1" />
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           onClick={() => setPrivacyMode(!privacyMode)}
-          className="size-8 rounded-full"
+          className="size-11 rounded-full bg-secondary/50"
           title={privacyMode ? "Show all messages" : "Hide older messages"}
         >
           {privacyMode ? (
-            <EyeOffIcon className="size-4 text-muted-foreground" />
+            <EyeOffIcon className="size-5 text-muted-foreground" />
           ) : (
-            <EyeIcon className="size-4 text-muted-foreground" />
+            <EyeIcon className="size-5 text-muted-foreground" />
           )}
         </Button>
         <div className="flex-1 flex justify-end">
           <Button
-            variant="secondary"
-            size="icon-sm"
+            variant="ghost"
+            size="icon"
             onClick={onReset}
-            className="size-8 rounded-full border"
+            className="size-11 rounded-full border border-border/50 bg-secondary/50"
           >
-            <XIcon className="size-4" />
+            <XIcon className="size-5 text-muted-foreground" />
           </Button>
         </div>
       </div>
@@ -145,6 +147,7 @@ export function ChatConversationView({
                   isCovered={privacyMode && index < messages.length - 1}
                   onReply={handleReply}
                   onScrollToMessage={handleScrollToMessage}
+                  onReaction={onReaction}
                 />
               </div>
             ))}

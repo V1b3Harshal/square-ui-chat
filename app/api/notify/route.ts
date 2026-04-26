@@ -40,6 +40,21 @@ export async function POST(req: Request) {
     } else if (type === "typing") {
       // Just acknowledge the request, actual typing indicator in Telegram isn't necessary
       return new Response("OK", { status: 200 });
+    } else if (type === "reaction") {
+      const { targetId, emoji } = body;
+      const tgMsgId = await redis.get(`ghost:webmap:${sessionId}:${targetId}`);
+      if (tgMsgId) {
+        await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMessageReaction`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: TELEGRAM_CHAT_ID,
+            message_id: tgMsgId,
+            reaction: emoji ? [{ type: "emoji", emoji }] : []
+          })
+        });
+      }
+      return new Response("OK");
     } else {
       return new Response("Unknown type", { status: 400 });
     }
@@ -102,6 +117,7 @@ export async function POST(req: Request) {
           JSON.stringify({ webId: messageId, content: content || "[Image]", sender: "user" }),
           { ex: 3600 }
         );
+        await redis.set(`ghost:webmap:${sessionId}:${messageId}`, tgData.result.message_id, { ex: 3600 });
       }
     }
 

@@ -20,6 +20,33 @@ export async function POST(req: Request) {
 
     const update = await req.json();
     
+    // Check if there is an active session
+    const session = await redis.get(`ghost:active`);
+    if (!session) {
+      return new Response("OK");
+    }
+    const sessionId = (session as any).sessionId;
+
+    // Handle reactions
+    if (update.message_reaction) {
+      const { message_id, new_reaction } = update.message_reaction;
+      const emoji = new_reaction && new_reaction.length > 0 ? new_reaction[0].emoji : null;
+      
+      const mappingStr = await redis.get(`ghost:tgmap:${sessionId}:${message_id}`);
+      if (mappingStr) {
+        const mapping = typeof mappingStr === 'string' ? JSON.parse(mappingStr) : mappingStr;
+        const reactionPayload = {
+          id: crypto.randomUUID(),
+          type: "reaction",
+          targetId: mapping.webId,
+          emoji,
+          timestamp: Date.now()
+        };
+        await redis.rpush(`ghost:replies:${sessionId}`, JSON.stringify(reactionPayload));
+      }
+      return new Response("OK");
+    }
+
     // Only process messages
     if (!update.message) {
       return new Response("OK");
@@ -27,13 +54,7 @@ export async function POST(req: Request) {
 
     const { text, photo, caption } = update.message;
 
-    // Check if there is an active session
-    const session = await redis.get(`ghost:active`);
-    if (!session) {
-      return new Response("OK");
-    }
 
-    const sessionId = (session as any).sessionId;
 
     // Handle /end command (kill switch)
     if (text === "/end") {
@@ -127,6 +148,7 @@ export async function POST(req: Request) {
         JSON.stringify({ webId: webMsgId, content: content || "[Image]", sender: "admin" }),
         { ex: 3600 }
       );
+      await redis.set(`ghost:webmap:${sessionId}:${webMsgId}`, update.message.message_id, { ex: 3600 });
     }
 
     return new Response("OK");

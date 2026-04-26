@@ -19,6 +19,7 @@ interface Message {
   timestamp: Date;
   imageUrl?: string;
   replyTo?: ReplyTo;
+  reaction?: string | null;
 }
 
 interface ChatMessageProps {
@@ -26,16 +27,18 @@ interface ChatMessageProps {
   isCovered?: boolean;
   onReply?: (message: Message) => void;
   onScrollToMessage?: (id: string) => void;
+  onReaction?: (messageId: string, emoji: string | null) => void;
 }
 
-export function ChatMessage({ message, isCovered = false, onReply, onScrollToMessage }: ChatMessageProps) {
+export function ChatMessage({ message, isCovered = false, onReply, onScrollToMessage, onReaction }: ChatMessageProps) {
   const [showReplyHint, setShowReplyHint] = useState(false);
   const touchStartX = useRef(0);
   const touchCurrentX = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const [swipeOffset, setSwipeOffset] = useState(0);
+  const lastTapTime = useRef(0);
 
-  // ── Swipe-to-reply (mobile) ──
+  // ── Swipe-to-reply & Double tap to react (mobile) ──
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
     touchCurrentX.current = e.touches[0].clientX;
@@ -55,6 +58,16 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
       onReply(message);
     }
     setSwipeOffset(0);
+
+    // Double tap to react logic
+    const now = Date.now();
+    if (now - lastTapTime.current < 300) {
+      if (onReaction) {
+        // Toggle heart reaction
+        onReaction(message.id, message.reaction === "❤️" ? null : "❤️");
+      }
+    }
+    lastTapTime.current = now;
   };
 
   return (
@@ -138,6 +151,16 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
           )}
           {message.content && (
             <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{message.content}</p>
+          )}
+
+          {/* Reaction bubble */}
+          {message.reaction && (
+            <div className={cn(
+              "absolute -bottom-3 text-[12px] bg-background border shadow-sm rounded-full px-1.5 py-0.5 animate-in zoom-in duration-200",
+              message.sender === "user" ? "right-2" : "left-2"
+            )}>
+              {message.reaction}
+            </div>
           )}
         </div>
       </div>
