@@ -239,7 +239,28 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
     setImageUrl(null);
   };
 
-  const handleReset = () => {
+  const handleReset = async () => {
+    // If in ghost mode, properly end the session before resetting
+    if (isGhostMode && sessionId) {
+      try {
+        await fetch("/api/notify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId,
+            type: "disconnect",
+          }),
+        });
+      } catch {
+        // Silence errors
+      }
+      // Trigger full session teardown → reloads page → shows onboarding modal
+      if (onEndSession) {
+        onEndSession();
+        return; // page will reload, no need to reset local state
+      }
+    }
+
     setIsConversationStarted(false);
     setMessages([]);
     setMessage("");
