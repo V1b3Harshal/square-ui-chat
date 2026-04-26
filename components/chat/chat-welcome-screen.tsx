@@ -66,6 +66,8 @@ export function ChatWelcomeScreen({
           showTools={true}
           imageUrl={imageUrl}
           onImageChange={onImageChange}
+          selectedMode={selectedMode}
+          onModeChange={onModeChange}
         />
 
         <div className="flex flex-wrap items-center justify-center gap-2">

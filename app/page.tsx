@@ -51,7 +51,6 @@ export default function ChatPage() {
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background">
-      {!isGhostMode && <CouponBanner isActive={isGhostMode} onActivated={handleGhostActivated} />}
       
       <div className="flex flex-1 overflow-hidden">
         <div className="hidden md:block w-64 border-r border-border">
@@ -99,7 +98,12 @@ export default function ChatPage() {
               <ChatMain 
                 isGhostMode={isGhostMode} 
                 sessionId={sessionId} 
-                onEndSession={() => setIsGhostMode(false)} 
+                onEndSession={() => {
+                  setIsGhostMode(false);
+                  setSessionId(null);
+                  window.location.reload(); // Refresh app when session ends
+                }} 
+                onActivateGhost={handleGhostActivated}
               />
             </div>
           </div>

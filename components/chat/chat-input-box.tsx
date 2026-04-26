@@ -16,6 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 
 const aiModels = [
   { id: "hprime-3", label: "Hprime AI 3.0", icon: SparklesIcon },
@@ -34,6 +35,8 @@ interface ChatInputBoxProps {
   placeholder?: string;
   imageUrl?: string | null;
   onImageChange?: (url: string | null) => void;
+  selectedMode: string;
+  onModeChange: (mode: string) => void;
 }
 
 export function ChatInputBox({
@@ -46,6 +49,8 @@ export function ChatInputBox({
   placeholder = "Ask anything...",
   imageUrl,
   onImageChange,
+  selectedMode,
+  onModeChange,
 }: ChatInputBoxProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -109,9 +114,11 @@ export function ChatInputBox({
             {showTools && (
               <>
                 <Button
-                  variant="ghost"
+                  variant={selectedMode === "deep-search" ? "secondary" : "ghost"}
                   size="sm"
-                  className="gap-1.5 h-7 rounded-full border border-border dark:border-input bg-card dark:bg-secondary hover:bg-accent px-3"
+                  onClick={() => onModeChange(selectedMode === "deep-search" ? "fast" : "deep-search")}
+                  className={cn("gap-1.5 h-7 rounded-full border border-border dark:border-input px-3", 
+                    selectedMode === "deep-search" ? "bg-accent" : "bg-card dark:bg-secondary hover:bg-accent")}
                 >
                   <CircleDashedIcon className="size-4 text-muted-foreground" />
                   <span className="hidden sm:inline text-sm text-muted-foreground/70">
@@ -119,12 +126,14 @@ export function ChatInputBox({
                   </span>
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant={selectedMode === "think" ? "secondary" : "ghost"}
                   size="sm"
-                  className="gap-1.5 h-7 rounded-full border border-border dark:border-input bg-card dark:bg-secondary hover:bg-accent px-3"
+                  onClick={() => onModeChange(selectedMode === "think" ? "fast" : "think")}
+                  className={cn("gap-1.5 h-7 rounded-full border border-border dark:border-input px-3",
+                    selectedMode === "think" ? "bg-purple-500/20 text-purple-600 dark:text-purple-400 border-purple-500/30" : "bg-card dark:bg-secondary hover:bg-accent")}
                 >
-                  <SparklesIcon className="size-4 text-muted-foreground" />
-                  <span className="hidden sm:inline text-sm text-muted-foreground/70">
+                  <SparklesIcon className={cn("size-4", selectedMode === "think" ? "text-purple-500" : "text-muted-foreground")} />
+                  <span className={cn("hidden sm:inline text-sm", selectedMode === "think" ? "text-purple-600 dark:text-purple-400 font-medium" : "text-muted-foreground/70")}>
                     Think
                   </span>
                 </Button>

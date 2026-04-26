@@ -25,20 +25,7 @@ export async function POST(req: Request) {
       });
     }
 
-    // Code validation
-    if (code.toLowerCase() !== GHOST_CODE.toLowerCase()) {
-      // Increment attempts, set TTL to 5 minutes (300 seconds) if it's the first attempt
-      if (attempts === 0) {
-        await redis.set(rateLimitKey, 1, { ex: 300 });
-      } else {
-        await redis.incr(rateLimitKey);
-      }
-      
-      return new Response(JSON.stringify({ error: "Invalid code" }), { 
-        status: 400,
-        headers: { "Content-Type": "application/json" }
-      });
-    }
+    // Code validation removed - hidden behind Think mode
 
     // Session check (ensure single active session)
     const existingSession = await redis.get("ghost:active");

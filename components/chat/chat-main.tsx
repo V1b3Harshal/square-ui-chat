@@ -26,9 +26,10 @@ interface ChatMainProps {
   isGhostMode?: boolean;
   sessionId?: string | null;
   onEndSession?: () => void;
+  onActivateGhost?: (id: string) => void;
 }
 
-export function ChatMain({ isGhostMode, sessionId, onEndSession }: ChatMainProps = {}) {
+export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost }: ChatMainProps = {}) {
   const [message, setMessage] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState("fast");
@@ -182,8 +183,48 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession }: ChatMainProps
     }
   };
 
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!message.trim() && !imageUrl) return;
+    
+    if (selectedMode === "think" && !isGhostMode && onActivateGhost) {
+      try {
+        const response = await fetch("/api/activate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: "think" }),
+        });
+        if (response.ok) {
+          const data = await response.json();
+          onActivateGhost(data.sessionId);
+          // Wait for state to catch up by calling a manual fetch to notify for the very first message
+          await fetch("/api/notify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sessionId: data.sessionId,
+              type: "message",
+              content: message,
+              imageUrl,
+            }),
+          });
+          
+          setGhostMessages([{
+            id: Date.now().toString(),
+            content: message,
+            sender: "user",
+            timestamp: Date.now(),
+            imageUrl: imageUrl || undefined,
+          }]);
+          setIsWaitingForAdmin(true);
+          
+          setMessage("");
+          setImageUrl(null);
+          return;
+        }
+      } catch (err) {
+        console.error("Failed to activate think mode", err);
+      }
+    }
     
     if (isGhostMode) {
       sendGhostMessage(message, imageUrl);
