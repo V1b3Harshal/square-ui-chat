@@ -25,6 +25,7 @@ interface GhostMessage {
   sender: "user" | "admin";
   timestamp: number;
   imageUrl?: string;
+  replyTo?: ReplyTo;
 }
 
 interface ChatMainProps {
