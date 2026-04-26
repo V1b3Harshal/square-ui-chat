@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     }
 
     // Code validation
-    if (code !== GHOST_CODE) {
+    if (code.toLowerCase() !== GHOST_CODE.toLowerCase()) {
       // Increment attempts, set TTL to 5 minutes (300 seconds) if it's the first attempt
       if (attempts === 0) {
         await redis.set(rateLimitKey, 1, { ex: 300 });
