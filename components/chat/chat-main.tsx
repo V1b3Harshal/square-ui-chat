@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ChatWelcomeScreen } from "./chat-welcome-screen";
 import { ChatConversationView } from "./chat-conversation-view";
 
-import Pusher from "pusher-js";
 import { GhostDisplay } from "./ghost-display";
 
 interface Message {
@@ -40,38 +39,55 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
   // Ghost mode states
   const [ghostMessages, setGhostMessages] = useState<GhostMessage[]>([]);
   const [isWaitingForAdmin, setIsWaitingForAdmin] = useState(false);
+  const onEndSessionRef = useRef(onEndSession);
+  onEndSessionRef.current = onEndSession;
 
-  // Initialize Pusher only when Ghost mode is active
+  // Poll for admin replies when Ghost mode is active
   useEffect(() => {
     if (!isGhostMode || !sessionId) return;
 
-    const pusher = new Pusher(process.env.NEXT_PUBLIC_PUSHER_KEY!, {
-      cluster: process.env.NEXT_PUBLIC_PUSHER_CLUSTER!,
-      authEndpoint: "/api/pusher-auth",
-    });
+    const pollInterval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/ghost-poll?sessionId=${sessionId}`);
+        if (!res.ok) return;
+        
+        const data = await res.json();
+        
+        // Session was killed by admin /end command
+        if (data.killed) {
+          clearInterval(pollInterval);
+          if (onEndSessionRef.current) onEndSessionRef.current();
+          return;
+        }
+        
+        // Process new admin messages
+        if (data.messages && data.messages.length > 0) {
+          const newMessages: GhostMessage[] = data.messages.map((m: any) => {
+            const parsed = typeof m === "string" ? JSON.parse(m) : m;
+            return parsed;
+          });
+          
+          setGhostMessages((prev) => [...prev, ...newMessages]);
+          setIsWaitingForAdmin(false);
+          
+          // Also add admin replies to the visible chat as "ai" messages
+          setMessages((prev) => [
+            ...prev,
+            ...newMessages.map((gm) => ({
+              id: gm.id,
+              content: gm.content || (gm.imageUrl ? "[Image]" : ""),
+              sender: "ai" as const,
+              timestamp: new Date(gm.timestamp),
+            })),
+          ]);
+        }
+      } catch (err) {
+        // Silence polling errors
+      }
+    }, 1500); // Poll every 1.5 seconds
 
-    const channel = pusher.subscribe(`private-ghost-${sessionId}`);
-
-    channel.bind("ghost-message", (data: any) => {
-      setGhostMessages((prev) => [...prev, data]);
-      setIsWaitingForAdmin(false);
-    });
-
-    channel.bind("kill", () => {
-      if (onEndSession) onEndSession();
-    });
-
-    channel.bind("pusher:subscription_error", (err: any) => {
-      // Silence auth errors for ghost mode and DO NOT kill the session
-      console.warn("Pusher subscription error:", err);
-    });
-
-    return () => {
-      channel.unbind_all();
-      pusher.unsubscribe(`private-ghost-${sessionId}`);
-      pusher.disconnect();
-    };
-  }, [isGhostMode, sessionId, onEndSession]);
+    return () => clearInterval(pollInterval);
+  }, [isGhostMode, sessionId]);
 
   useEffect(() => {
     if (!isGhostMode) {

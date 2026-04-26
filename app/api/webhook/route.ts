@@ -1,4 +1,3 @@
-import { pusherServer } from "@/lib/pusher";
 import { Redis } from "@upstash/redis";
 
 export const runtime = "edge";
@@ -38,8 +37,12 @@ export async function POST(req: Request) {
 
     // Handle /end command (kill switch)
     if (text === "/end") {
-      await pusherServer.trigger(`private-ghost-${sessionId}`, "kill", {});
+      // Set kill flag in Redis — the polling endpoint will pick this up
+      await redis.set(`ghost:kill:${sessionId}`, "1", { ex: 30 });
       await redis.del(`ghost:active`);
+      // Clean up replies list
+      await redis.del(`ghost:replies:${sessionId}`);
+      
       const botToken = process.env.TELEGRAM_BOT_TOKEN;
       await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: "POST",
@@ -72,14 +75,18 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
-    // Send payload to Pusher
-    await pusherServer.trigger(`private-ghost-${sessionId}`, "ghost-message", {
+    // Store reply in Redis list for the polling endpoint to pick up
+    const replyPayload = {
       id: crypto.randomUUID(),
       content,
       imageUrl,
       sender: "admin",
       timestamp: Date.now()
-    });
+    };
+    
+    await redis.rpush(`ghost:replies:${sessionId}`, JSON.stringify(replyPayload));
+    // Set TTL on the replies list (auto-cleanup)
+    await redis.expire(`ghost:replies:${sessionId}`, 600);
 
     return new Response("OK");
   } catch (error) {
