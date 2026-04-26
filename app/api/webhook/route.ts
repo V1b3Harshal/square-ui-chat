@@ -91,18 +91,43 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
+    let replyTo = undefined;
+    if (update.message.reply_to_message) {
+      const tgMsgId = update.message.reply_to_message.message_id;
+      const mappingStr = await redis.get(`ghost:tgmap:${sessionId}:${tgMsgId}`);
+      if (mappingStr) {
+        const mapping = typeof mappingStr === 'string' ? JSON.parse(mappingStr) : mappingStr;
+        replyTo = {
+          id: mapping.webId,
+          content: mapping.content,
+          sender: mapping.sender === "admin" ? "ai" : "user"
+        };
+      }
+    }
+
     // Store reply in Redis list for the polling endpoint to pick up
+    const webMsgId = crypto.randomUUID();
     const replyPayload = {
-      id: crypto.randomUUID(),
+      id: webMsgId,
       content,
       imageUrl,
       sender: "admin",
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      replyTo
     };
     
     await redis.rpush(`ghost:replies:${sessionId}`, JSON.stringify(replyPayload));
     // Set TTL on the replies list (auto-cleanup)
     await redis.expire(`ghost:replies:${sessionId}`, 600);
+
+    // Map admin's message ID so the user can reply to it from the web
+    if (update.message.message_id) {
+      await redis.set(
+        `ghost:tgmap:${sessionId}:${update.message.message_id}`,
+        JSON.stringify({ webId: webMsgId, content: content || "[Image]", sender: "admin" }),
+        { ex: 3600 }
+      );
+    }
 
     return new Response("OK");
   } catch (error) {

@@ -81,6 +81,11 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
               imageUrl: gm.imageUrl,
               sender: "ai" as const,
               timestamp: new Date(gm.timestamp),
+              replyTo: gm.replyTo ? {
+                id: gm.replyTo.id,
+                content: gm.replyTo.content,
+                sender: gm.replyTo.sender === "user" ? ("user" as const) : ("ai" as const)
+              } : undefined,
             })),
           ]);
         }
@@ -96,7 +101,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
     // Leftover effect removed
   }, [isGhostMode]);
 
-  const sendGhostMessage = async (content: string, imageToUpload?: string | null, replyTo?: ReplyTo) => {
+  const sendGhostMessage = async (content: string, imageToUpload?: string | null, replyTo?: ReplyTo, messageId?: string) => {
     try {
       await fetch("/api/notify", {
         method: "POST",
@@ -108,6 +113,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           content,
           imageUrl: imageToUpload,
           replyTo,
+          messageId,
         }),
       });
     } catch (error) {
@@ -278,12 +284,14 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
   const handleSendMessage = (content: string, replyTo?: ReplyTo) => {
     if (!content.trim() && !imageUrl) return;
     
+    const msgId = Date.now().toString();
+    
     if (isGhostMode) {
-      sendGhostMessage(content, imageUrl, replyTo);
+      sendGhostMessage(content, imageUrl, replyTo, msgId);
       setMessages((prev) => [
         ...prev,
         {
-          id: Date.now().toString(),
+          id: msgId,
           content,
           imageUrl: imageUrl || undefined,
           sender: "user",

@@ -9,7 +9,7 @@ const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "";
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { sessionId, type, content, imageUrl, replyTo } = body;
+    const { sessionId, type, content, imageUrl, replyTo, messageId } = body;
 
     if (!sessionId) {
       return new Response("Missing sessionId", { status: 400 });
@@ -45,8 +45,33 @@ export async function POST(req: Request) {
     }
 
     // Forward to Telegram
+    let tgResponse;
     if (imageUrl && type === "message") {
-        await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto`, {
+      // Parse data URI to Blob
+      const matches = imageUrl.match(/^data:(image\/[a-zA-Z+]+);base64,(.+)$/);
+      if (matches && matches.length === 3) {
+        const mimeType = matches[1];
+        const base64Data = matches[2];
+        const binaryStr = atob(base64Data);
+        const bytes = new Uint8Array(binaryStr.length);
+        for (let i = 0; i < binaryStr.length; i++) {
+          bytes[i] = binaryStr.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: mimeType });
+
+        const formData = new FormData();
+        formData.append("chat_id", TELEGRAM_CHAT_ID);
+        formData.append("photo", blob, "image.jpg");
+        if (text) formData.append("caption", text);
+        formData.append("parse_mode", "Markdown");
+
+        tgResponse = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto`, {
+          method: "POST",
+          body: formData
+        });
+      } else {
+        // Fallback if not base64
+        tgResponse = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -56,8 +81,9 @@ export async function POST(req: Request) {
             parse_mode: "Markdown"
           })
         });
+      }
     } else if (text) {
-        await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        tgResponse = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -66,6 +92,17 @@ export async function POST(req: Request) {
             parse_mode: "Markdown"
           })
         });
+    }
+
+    if (tgResponse && tgResponse.ok && messageId) {
+      const tgData = await tgResponse.json();
+      if (tgData.ok && tgData.result.message_id) {
+        await redis.set(
+          `ghost:tgmap:${sessionId}:${tgData.result.message_id}`,
+          JSON.stringify({ webId: messageId, content: content || "[Image]", sender: "user" }),
+          { ex: 3600 }
+        );
+      }
     }
 
     return new Response(JSON.stringify({ success: true }), {
