@@ -29,18 +29,9 @@ export default function ChatPage() {
     };
 
     window.addEventListener("beforeunload", handleDisconnect);
-    
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        handleDisconnect();
-      }
-    };
-    
-    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       window.removeEventListener("beforeunload", handleDisconnect);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [isGhostMode, sessionId]);
 

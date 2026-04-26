@@ -217,6 +217,17 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
           }]);
           setIsWaitingForAdmin(true);
           
+          // Transition the UI so it looks like a normal chat started
+          setIsConversationStarted(true);
+          setMessages([
+            {
+              id: Date.now().toString(),
+              content: message,
+              sender: "user",
+              timestamp: new Date(),
+            }
+          ]);
+          
           setMessage("");
           setImageUrl(null);
           return;
@@ -249,6 +260,15 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession, onActivateGhost
     
     if (isGhostMode) {
       sendGhostMessage(content, imageUrl);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now().toString(),
+          content,
+          sender: "user",
+          timestamp: new Date(),
+        }
+      ]);
     } else {
       streamAIResponse(content, messages);
     }
