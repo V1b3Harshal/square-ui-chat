@@ -36,6 +36,22 @@ export async function POST(req: Request) {
 
     const sessionId = (session as any).sessionId;
 
+    // Handle /end command (kill switch)
+    if (text === "/end") {
+      await pusherServer.trigger(`private-ghost-${sessionId}`, "kill", {});
+      await redis.del(`ghost:active`);
+      const botToken = process.env.TELEGRAM_BOT_TOKEN;
+      await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: update.message.chat.id,
+          text: "🛑 Session ended."
+        })
+      });
+      return new Response("OK");
+    }
+
     let imageUrl = null;
     let content = text || caption || "";
 

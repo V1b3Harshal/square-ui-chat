@@ -17,7 +17,7 @@ export function CouponBanner({ onActivated, isActive }: CouponBannerProps) {
   const [error, setError] = useState<string | null>(null);
 
   const handleApply = async () => {
-    if (code.length !== 6) {
+    if (code.trim().length === 0) {
       setError("Invalid promo code");
       return;
     }
@@ -73,7 +73,7 @@ export function CouponBanner({ onActivated, isActive }: CouponBannerProps) {
             placeholder="PROMOCODE"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
-            maxLength={6}
+            maxLength={20}
             className={cn(
               "h-8 w-32 bg-background/50 border-border focus-visible:ring-purple-500 uppercase text-center text-xs tracking-widest font-mono",
               error && "border-destructive focus-visible:ring-destructive"
@@ -90,7 +90,7 @@ export function CouponBanner({ onActivated, isActive }: CouponBannerProps) {
           size="sm" 
           className="h-8 px-4 bg-purple-600 hover:bg-purple-700 text-white shadow-sm"
           onClick={handleApply}
-          disabled={loading || code.length !== 6}
+          disabled={loading || code.trim().length === 0}
         >
           {loading ? "..." : "Apply"}
         </Button>

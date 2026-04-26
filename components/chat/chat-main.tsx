@@ -56,6 +56,10 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession }: ChatMainProps
       setIsWaitingForAdmin(false);
     });
 
+    channel.bind("kill", () => {
+      if (onEndSession) onEndSession();
+    });
+
     channel.bind("pusher:subscription_error", (err: any) => {
       // Silence auth errors for ghost mode
       if (onEndSession) onEndSession();
@@ -67,6 +71,13 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession }: ChatMainProps
       pusher.disconnect();
     };
   }, [isGhostMode, sessionId, onEndSession]);
+
+  useEffect(() => {
+    if (!isGhostMode) {
+      setGhostMessages([]);
+      setIsWaitingForAdmin(false);
+    }
+  }, [isGhostMode]);
 
   const sendGhostMessage = async (content: string, imageToUpload?: string | null) => {
     const newMessage: GhostMessage = {
