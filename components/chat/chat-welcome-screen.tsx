@@ -50,7 +50,7 @@ export function ChatWelcomeScreen({
 
         <div className="space-y-4 text-center">
           <h1 className="text-2xl font-semibold tracking-tight">
-            Hey! I&apos;m Square.ai
+            Hey! I&apos;m Hprime AI
           </h1>
           <p className="text-2xl text-foreground">
             Tell me everything you need
@@ -90,7 +90,7 @@ export function ChatWelcomeScreen({
 
       <div className="absolute bottom-6 text-center">
         <p className="text-sm text-muted-foreground">
-          Square AI can make mistakes. Check important info.
+          Hprime AI can make mistakes. Check important info.
         </p>
       </div>
     </div>

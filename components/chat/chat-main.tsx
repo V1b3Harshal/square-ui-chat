@@ -32,7 +32,7 @@ export function ChatMain({ isGhostMode, sessionId, onEndSession }: ChatMainProps
   const [message, setMessage] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState("fast");
-  const [selectedModel, setSelectedModel] = useState("square-3");
+  const [selectedModel, setSelectedModel] = useState("hprime-3");
   const [isConversationStarted, setIsConversationStarted] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
 

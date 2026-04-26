@@ -3,8 +3,8 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 
 export const metadata: Metadata = {
-  title: "Square AI — Your Intelligent Assistant",
-  description: "Square AI helps you think faster, write better, and get things done. Try our AI-powered assistant today.",
+  title: "Hprime AI — Your Intelligent Assistant",
+  description: "Hprime AI helps you think faster, write better, and get things done. Try our AI-powered assistant today.",
 };
 
 export default function RootLayout({

@@ -77,7 +77,7 @@ export function ChatSidebar() {
               className="w-full justify-start gap-2.5 px-2 h-10"
             >
               <Logo className="size-6" />
-              <span className="font-semibold text-sm">Square AI</span>
+              <span className="font-semibold text-sm">Hprime AI</span>
               <div className="ml-auto flex items-center gap-1.5">
                 <Image
                   src="/ln.png"
@@ -318,11 +318,10 @@ export function ChatSidebar() {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <WandSparklesIcon className="size-4" />
-              <span className="text-sm font-semibold">Square UI</span>
+              <span className="text-sm font-semibold">Hprime AI</span>
             </div>
             <p className="text-xs text-muted-foreground leading-tight">
-              Collection of beautifully crafted open-source layouts UI built
-              with shadcn/ui.
+              Hprime AI helps you think faster, write better, and get things done.
             </p>
           </div>
           <Button
@@ -331,13 +330,13 @@ export function ChatSidebar() {
             asChild
           >
             <Link
-              href="https://square.lndevui.com"
+              href="https://hprime.online"
               target="_blank"
               rel="noopener noreferrer"
             >
               <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(205,175,250,1),transparent_50%),radial-gradient(ellipse_at_bottom_right,rgba(129,169,248,1),transparent_50%),radial-gradient(ellipse_at_top_left,rgba(247,203,191,1),transparent_50%),radial-gradient(ellipse_at_bottom_left,rgba(164,252,245,1),transparent_50%)]" />
               <span className="relative z-10 font-medium text-xs">
-                square.lndevui.com
+                hprime.online
               </span>
             </Link>
           </Button>

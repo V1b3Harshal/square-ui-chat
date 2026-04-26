@@ -18,10 +18,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const aiModels = [
-  { id: "square-3", label: "Square AI 3.0", icon: SparklesIcon },
-  { id: "square-turbo", label: "Square AI Turbo", icon: SparklesIcon },
-  { id: "square-pro", label: "Square AI Pro", icon: SparklesIcon },
-  { id: "square-ultra", label: "Square AI Ultra", icon: SparklesIcon },
+  { id: "hprime-3", label: "Hprime AI 3.0", icon: SparklesIcon },
+  { id: "hprime-turbo", label: "Hprime AI Turbo", icon: SparklesIcon },
+  { id: "hprime-pro", label: "Hprime AI Pro", icon: SparklesIcon },
+  { id: "hprime-ultra", label: "Hprime AI Ultra", icon: SparklesIcon },
 ];
 
 interface ChatInputBoxProps {

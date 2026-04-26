@@ -78,28 +78,16 @@ export default function ChatPage() {
             </Button>
 
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon-sm" asChild>
-                <Link
-                  href="https://github.com/ln-dev7/square-ui/tree/master/templates/chat"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Github className="size-4" />
-                </Link>
+              <Button variant="ghost" size="icon-sm">
+                <Github className="size-4" />
               </Button>
               <ThemeToggle />
             </div>
           </div>
 
           <div className="hidden md:flex absolute top-4 right-4 gap-2 z-20">
-            <Button variant="ghost" size="icon-sm" asChild>
-              <Link
-                href="https://github.com/ln-dev7/square-ui/tree/master/templates/chat"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Github className="size-4" />
-              </Link>
+            <Button variant="ghost" size="icon-sm">
+              <Github className="size-4" />
             </Button>
             <ThemeToggle />
           </div>

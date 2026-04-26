@@ -13,15 +13,15 @@ export async function POST(req: Request) {
       headers: {
         "Authorization": `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://square-ui-chat.pages.dev",
-        "X-Title": "Square UI Chat",
+        "HTTP-Referer": "https://hprime.online",
+        "X-Title": "Hprime AI Chat",
       },
       body: JSON.stringify({
         model: "openrouter/free",
         messages: [
           {
             role: "system",
-            content: "You are Square AI, a helpful and friendly assistant. You help users with questions, writing, analysis, and creative tasks. Be concise and helpful.",
+            content: "You are Hprime AI, a helpful and friendly assistant. You help users with questions, writing, analysis, and creative tasks. Be concise and helpful.",
           },
           ...messages.map((m: any) => ({
             role: m.sender === "user" ? "user" : "assistant",
