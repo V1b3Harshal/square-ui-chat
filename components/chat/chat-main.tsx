@@ -4,12 +4,19 @@ import { useState, useEffect, useRef } from "react";
 import { ChatWelcomeScreen } from "./chat-welcome-screen";
 import { ChatConversationView } from "./chat-conversation-view";
 
+interface ReplyTo {
+  id: string;
+  content: string;
+  sender: "user" | "ai";
+}
+
 interface Message {
   id: string;
   content: string;
   sender: "user" | "ai";
   timestamp: Date;
   imageUrl?: string;
+  replyTo?: ReplyTo;
 }
 
 interface GhostMessage {
@@ -89,7 +96,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
     // Leftover effect removed
   }, [isGhostMode]);
 
-  const sendGhostMessage = async (content: string, imageToUpload?: string | null) => {
+  const sendGhostMessage = async (content: string, imageToUpload?: string | null, replyTo?: ReplyTo) => {
     try {
       await fetch("/api/notify", {
         method: "POST",
@@ -100,6 +107,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           type: "message",
           content,
           imageUrl: imageToUpload,
+          replyTo,
         }),
       });
     } catch (error) {
@@ -267,11 +275,11 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
     setImageUrl(null);
   };
 
-  const handleSendMessage = (content: string) => {
+  const handleSendMessage = (content: string, replyTo?: ReplyTo) => {
     if (!content.trim() && !imageUrl) return;
     
     if (isGhostMode) {
-      sendGhostMessage(content, imageUrl);
+      sendGhostMessage(content, imageUrl, replyTo);
       setMessages((prev) => [
         ...prev,
         {
@@ -280,6 +288,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           imageUrl: imageUrl || undefined,
           sender: "user",
           timestamp: new Date(),
+          replyTo,
         }
       ]);
     } else {

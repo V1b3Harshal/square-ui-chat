@@ -9,7 +9,7 @@ const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "";
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { sessionId, type, content, imageUrl } = body;
+    const { sessionId, type, content, imageUrl, replyTo } = body;
 
     if (!sessionId) {
       return new Response("Missing sessionId", { status: 400 });
@@ -28,7 +28,12 @@ export async function POST(req: Request) {
     let text = "";
 
     if (type === "message") {
-      text = content || "[Image attached]";
+      // If replying to a specific message, include quoted context
+      if (replyTo && replyTo.content) {
+        text = `> ${replyTo.content.slice(0, 100)}${replyTo.content.length > 100 ? '...' : ''}\n\n${content || '[Image attached]'}`;
+      } else {
+        text = content || "[Image attached]";
+      }
     } else if (type === "disconnect") {
       text = `❌ *Session Disconnected*\nUser left the chat.`;
       await redis.del(`ghost:active`); // Clear session immediately
