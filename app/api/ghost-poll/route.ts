@@ -16,9 +16,29 @@ export async function GET(req: Request) {
     // Update heartbeat so we know user is alive
     await redis.set(`ghost:heartbeat:${sessionId}`, "1", { ex: 12 });
 
-    // Check if this session is the ACTIVE one
-    const activeSession = await redis.get("ghost:active");
-    const activeId = (activeSession as any)?.sessionId;
+    // ── Stale session cleanup: if active session has no heartbeat, kill it ──
+    let activeSession = await redis.get("ghost:active");
+    let activeId = (activeSession as any)?.sessionId;
+    if (activeId && activeId !== sessionId) {
+      const activeHb = await redis.get(`ghost:heartbeat:${activeId}`);
+      if (!activeHb) {
+        // Active user has been gone > 12s (heartbeat expired) — kill them
+        await redis.set(`ghost:kill:${activeId}`, "1", { ex: 30 });
+        await redis.del("ghost:active");
+        await redis.del(`ghost:replies:${activeId}`);
+        await redis.del(`ghost:timer:${activeId}`);
+        await promoteNextInQueue();
+        // Refresh active session after promotion
+        activeSession = await redis.get("ghost:active");
+        activeId = (activeSession as any)?.sessionId;
+      }
+    }
+
+    // Re-check current active state
+    if (!activeSession) {
+      activeSession = await redis.get("ghost:active");
+      activeId = (activeSession as any)?.sessionId;
+    }
 
     // Check kill flag for active session
     if (activeId === sessionId) {
@@ -112,7 +132,17 @@ async function promoteNextInQueue() {
   if (next) {
     const nextSession = typeof next === "string" ? JSON.parse(next) : next;
     await redis.set("ghost:active", JSON.stringify(nextSession));
-    // Notify the promoted user
+
+    // Deliver any buffered waiting messages first
+    const waiting = await redis.lrange(`ghost:waiting:${nextSession.sessionId}`, 0, -1);
+    if (waiting.length > 0) {
+      for (const msg of waiting) {
+        await redis.rpush(`ghost:replies:${nextSession.sessionId}`, msg);
+      }
+      await redis.del(`ghost:waiting:${nextSession.sessionId}`);
+    }
+
+    // Then send the promoted event
     await redis.rpush(`ghost:replies:${nextSession.sessionId}`, JSON.stringify({
       id: crypto.randomUUID(),
       type: "promoted",

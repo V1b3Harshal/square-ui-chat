@@ -47,6 +47,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
   const [queueStatus, setQueueStatus] = useState<{ position: number; total: number } | null>(null);
   const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null);
   const [adminLastSeen, setAdminLastSeen] = useState<number | null>(null);
+  const [isKilled, setIsKilled] = useState(false);
 
   // Ghost mode states
   const onEndSessionRef = useRef(onEndSession);
@@ -66,7 +67,11 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
         
         if (data.killed) {
           clearInterval(pollInterval);
-          if (onEndSessionRef.current) onEndSessionRef.current();
+          setIsKilled(true);
+          // Brief feedback delay then tear down
+          setTimeout(() => {
+            if (onEndSessionRef.current) onEndSessionRef.current();
+          }, 2000);
           return;
         }
         
@@ -87,6 +92,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           
           setMessages((prev) => {
             let nextMessages = [...prev];
+            const existingIds = new Set(nextMessages.map(m => m.id));
             
             for (const ev of events) {
               if (ev.type === "reaction") {
@@ -98,20 +104,25 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
               } else if (ev.type === "timer") {
                 setTimerEndsAt(ev.endsAt);
               } else if (ev.type === "promoted") {
+                // Promoted — now active. Clear queue status.
                 setQueueStatus(null);
               } else if (ev.sender === "admin") {
-                nextMessages.push({
-                  id: ev.id,
-                  content: ev.content || "",
-                  imageUrl: ev.imageUrl,
-                  sender: "ai" as const,
-                  timestamp: new Date(ev.timestamp),
-                  replyTo: ev.replyTo ? {
-                    id: ev.replyTo.id,
-                    content: ev.replyTo.content,
-                    sender: ev.replyTo.sender === "user" ? ("user" as const) : ("ai" as const)
-                  } : undefined,
-                });
+                // Deduplicate by ID to prevent double-delivery
+                if (!existingIds.has(ev.id)) {
+                  existingIds.add(ev.id);
+                  nextMessages.push({
+                    id: ev.id,
+                    content: ev.content || "",
+                    imageUrl: ev.imageUrl,
+                    sender: "ai" as const,
+                    timestamp: new Date(ev.timestamp),
+                    replyTo: ev.replyTo ? {
+                      id: ev.replyTo.id,
+                      content: ev.replyTo.content,
+                      sender: ev.replyTo.sender === "user" ? ("user" as const) : ("ai" as const)
+                    } : undefined,
+                  });
+                }
               }
             }
             return nextMessages;
@@ -394,6 +405,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           queueStatus={queueStatus}
           timerEndsAt={timerEndsAt}
           adminLastSeen={adminLastSeen}
+          isKilled={isKilled}
         />
       ) : (
         <ChatWelcomeScreen

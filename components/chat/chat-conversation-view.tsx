@@ -47,6 +47,7 @@ interface ChatConversationViewProps {
   queueStatus?: { position: number; total: number } | null;
   timerEndsAt?: number | null;
   adminLastSeen?: number | null;
+  isKilled?: boolean;
 }
 
 export function ChatConversationView({
@@ -61,6 +62,7 @@ export function ChatConversationView({
   queueStatus,
   timerEndsAt,
   adminLastSeen,
+  isKilled,
 }: ChatConversationViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -70,6 +72,16 @@ export function ChatConversationView({
   const [replyingTo, setReplyingTo] = useState<ReplyTo | null>(null);
   const [privacyMode, setPrivacyMode] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [sessionEnded, setSessionEnded] = useState(false);
+
+  // Count buffered queue messages (limit to 2)
+  const queueMsgCount = queueStatus ? messages.filter(m => m.sender === "user").length : 0;
+  const queueFull = queueStatus ? queueMsgCount >= 2 : false;
+
+  // Show ended banner when killed
+  useEffect(() => {
+    if (isKilled) setSessionEnded(true);
+  }, [isKilled]);
 
   // Timer countdown
   useEffect(() => {
@@ -179,25 +191,32 @@ export function ChatConversationView({
         </div>
       </div>
 
-      {/* ── Queue waiting overlay ── */}
+      {/* ── Queue waiting banner (compact — does NOT block input) ── */}
       {queueStatus && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-background/95 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-4 max-w-xs text-center px-6">
-            <div className="text-3xl animate-pulse">{'✦'.repeat(queueStatus.position)}</div>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              {queueStatus.position === 1
-                ? "Almost there. Sit tight."
-                : `${queueStatus.position} ahead of you. We'll get there.`}
+        <div className="mx-3 md:mx-6 mt-2 mb-1 px-4 py-3 rounded-2xl bg-muted/50 border border-border/40 flex items-center gap-3">
+          <div className="text-lg shrink-0 animate-pulse">✦</div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium text-foreground/80">
+              {queueStatus.position === 1 ? "Almost there — you're next." : `#${queueStatus.position} in line. Hang tight.`}
             </p>
-            <div className="flex gap-1 mt-2">
-              {Array.from({ length: Math.min(queueStatus.total, 5) }).map((_, i) => (
-                <div key={i} className={`h-1 w-6 rounded-full transition-all duration-500 ${
-                  i < queueStatus.position - 1 ? 'bg-muted-foreground/20' : i === queueStatus.position - 1 ? 'bg-primary' : 'bg-muted-foreground/10'
-                }`} />
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground/50 mt-2">You can still type — we'll deliver it.</p>
+            <p className="text-[11px] text-muted-foreground/60 mt-0.5">You can send up to 2 messages. We'll deliver them.</p>
           </div>
+          <div className="flex gap-0.5 shrink-0">
+            {Array.from({ length: Math.min(queueStatus.total, 5) }).map((_, i) => (
+              <div key={i} className={`h-1 w-4 rounded-full ${
+                i === queueStatus.position - 1 ? 'bg-primary' : 'bg-muted-foreground/20'
+              }`} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── Session ended banner ── */}
+      {sessionEnded && (
+        <div className="mx-3 md:mx-6 mt-2 mb-1 px-4 py-3 rounded-2xl bg-destructive/8 border border-destructive/20 flex items-center gap-3">
+          <span className="text-sm">🌚</span>
+          <p className="text-xs text-muted-foreground flex-1">This session wrapped up. Start fresh whenever.</p>
+          <button onClick={() => setSessionEnded(false)} className="text-xs text-muted-foreground/50 hover:text-muted-foreground">×</button>
         </div>
       )}
 
@@ -307,14 +326,20 @@ export function ChatConversationView({
 
             {/* Send button */}
             <div className="shrink-0 pb-1">
-              <Button
-                size="icon"
-                onClick={handleSend}
-                disabled={!message.trim() && !imageUrl}
-                className="size-11 rounded-full shadow-sm"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-              </Button>
+              {queueFull ? (
+                <div className="size-11 flex items-center justify-center rounded-full bg-muted text-muted-foreground/40 text-xs" title="2 message limit while waiting">
+                  ✓✓
+                </div>
+              ) : (
+                <Button
+                  size="icon"
+                  onClick={handleSend}
+                  disabled={(!message.trim() && !imageUrl) || (sessionEnded && !queueStatus)}
+                  className="size-11 rounded-full shadow-sm"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+                </Button>
+              )}
             </div>
           </div>
         </div>

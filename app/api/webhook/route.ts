@@ -125,6 +125,17 @@ export async function POST(req: Request) {
 
         if (picked) {
           await redis.set("ghost:active", JSON.stringify(picked));
+
+          // Deliver any buffered messages from waiting period
+          const waiting = await redis.lrange(`ghost:waiting:${picked.sessionId}`, 0, -1);
+          if (waiting.length > 0) {
+            for (const msg of waiting) {
+              await redis.rpush(`ghost:replies:${picked.sessionId}`, msg);
+            }
+            await redis.del(`ghost:waiting:${picked.sessionId}`);
+          }
+
+          // Then promotion event
           await redis.rpush(`ghost:replies:${picked.sessionId}`, JSON.stringify({
             id: crypto.randomUUID(), type: "promoted", content: "", sender: "system", timestamp: Date.now()
           }));
