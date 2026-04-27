@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon } from "lucide-react";
+import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon } from "lucide-react";
 import { ChatMessage } from "./chat-message";
 
 interface ReplyTo {
@@ -18,7 +18,9 @@ interface Message {
   sender: "user" | "ai";
   timestamp: Date;
   imageUrl?: string;
+  audioUrl?: string;
   replyTo?: ReplyTo;
+  reaction?: string | null;
 }
 
 function formatTime(ms: number): string {
@@ -40,6 +42,7 @@ interface ChatConversationViewProps {
   message: string;
   onMessageChange: (value: string) => void;
   onSend: (content: string, replyTo?: ReplyTo) => void;
+  onVoiceSend?: (audioBase64: string, mimeType: string) => void;
   onReset: () => void;
   imageUrl?: string | null;
   onImageChange?: (url: string | null) => void;
@@ -54,6 +57,7 @@ export function ChatConversationView({
   message,
   onMessageChange,
   onSend,
+  onVoiceSend,
   onReset,
   imageUrl,
   onImageChange,
@@ -62,15 +66,60 @@ export function ChatConversationView({
   adminLastSeen,
   killedReason,
 }: ChatConversationViewProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);  // gallery only (desktop)
+  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
 
   const [replyingTo, setReplyingTo] = useState<ReplyTo | null>(null);
   const [privacyMode, setPrivacyMode] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showEnded, setShowEnded] = useState(false);
+
+  // ── Voice recording state ──
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingMs, setRecordingMs] = useState(0);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const startRecording = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/ogg;codecs=opus";
+      const mr = new MediaRecorder(stream, { mimeType });
+      chunksRef.current = [];
+      mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      mr.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunksRef.current, { type: mimeType });
+        const reader = new FileReader();
+        reader.onload = () => {
+          const b64 = (reader.result as string).split(",")[1];
+          if (b64 && onVoiceSend) onVoiceSend(b64, mimeType);
+        };
+        reader.readAsDataURL(blob);
+      };
+      mr.start(100);
+      mediaRecorderRef.current = mr;
+      setIsRecording(true);
+      setRecordingMs(0);
+      recordTimerRef.current = setInterval(() => setRecordingMs(p => p + 100), 100);
+    } catch {
+      alert("Microphone permission denied.");
+    }
+  }, [onVoiceSend]);
+
+  const stopRecording = useCallback(() => {
+    mediaRecorderRef.current?.stop();
+    mediaRecorderRef.current = null;
+    setIsRecording(false);
+    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (killedReason) setShowEnded(true);
@@ -98,12 +147,36 @@ export function ChatConversationView({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // Reset input so same file can be re-selected
+    e.target.value = "";
     const reader = new FileReader();
-    reader.onload = (event) => {
-      if (onImageChange) onImageChange(event.target?.result as string);
-    };
+    reader.onload = (ev) => { if (onImageChange) onImageChange(ev.target?.result as string); };
     reader.readAsDataURL(file);
   };
+
+  // Camera capture via getUserMedia — frame goes to canvas, NEVER saved to gallery
+  const handleCameraCapture = useCallback(async () => {
+    setShowAttachMenu(false);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      // Create off-screen video + canvas
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      video.setAttribute("playsinline", "true");
+      await video.play();
+      // Wait one frame to get actual image
+      await new Promise(r => setTimeout(r, 200));
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d")?.drawImage(video, 0, 0);
+      stream.getTracks().forEach(t => t.stop());
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      if (onImageChange) onImageChange(dataUrl);
+    } catch {
+      alert("Camera access denied or unavailable.");
+    }
+  }, [onImageChange]);
 
   const handleReply = (msg: Message) => {
     setReplyingTo({
@@ -249,71 +322,124 @@ export function ChatConversationView({
           )}
 
           <div className="flex items-end gap-2">
-            {/* Attachment */}
-            <div className="shrink-0 pb-1">
+            {/* Attachment — camera (no save) + gallery */}
+            <div className="shrink-0 pb-1 relative">
+              {/* Hidden gallery input (desktop / manual pick) */}
               <input
                 type="file"
                 accept="image/*"
                 className="hidden"
                 ref={fileInputRef}
-                onChange={handleFileChange}
+                onChange={(e) => { setShowAttachMenu(false); handleFileChange(e); }}
               />
+              {/* Attach options popup */}
+              {showAttachMenu && (
+                <div className="absolute bottom-14 left-0 bg-card border border-border rounded-2xl shadow-xl p-1.5 flex flex-col gap-0.5 z-50 min-w-[140px]">
+                  <button
+                    onClick={handleCameraCapture}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent text-sm text-left transition-colors"
+                  >
+                    <span className="text-base">📷</span>
+                    <span>Camera</span>
+                  </button>
+                  <button
+                    onClick={() => { setShowAttachMenu(false); fileInputRef.current?.click(); }}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent text-sm text-left transition-colors"
+                  >
+                    <span className="text-base">🖼️</span>
+                    <span>Gallery</span>
+                  </button>
+                </div>
+              )}
               <Button
                 variant="ghost"
                 size="icon-sm"
-                onClick={() => fileInputRef.current?.click()}
-                className="size-11 rounded-full border border-border dark:border-input shadow-sm"
+                onClick={() => setShowAttachMenu(p => !p)}
+                className={`size-11 rounded-full border shadow-sm transition-all ${showAttachMenu ? "border-primary/50 bg-primary/5" : "border-border dark:border-input"}`}
               >
                 <PaperclipIcon className="size-5 text-muted-foreground" />
               </Button>
             </div>
 
-            {/* Text input + image preview */}
-            <div className="flex-1 rounded-2xl border border-border bg-card dark:bg-secondary overflow-hidden">
-              {imageUrl && (
-                <div className="px-3 pt-2 relative">
-                  <div className="relative inline-block">
-                    <img src={imageUrl} alt="upload preview" className="h-14 rounded-md border border-border" />
-                    <button
-                      onClick={() => onImageChange && onImageChange(null)}
-                      className="absolute -top-1.5 -right-1.5 bg-destructive text-white rounded-full p-0.5 shadow-md"
-                    >
-                      <XIcon className="size-3" />
-                    </button>
+            {/* Text input + image preview OR recording indicator */}
+            {isRecording ? (
+              <div className="flex-1 rounded-2xl border border-red-400/50 bg-red-50/10 dark:bg-red-900/10 flex items-center px-4 min-h-[44px]">
+                <span className="inline-block size-2 rounded-full bg-red-500 animate-pulse mr-3 shrink-0" />
+                <span className="text-sm text-muted-foreground flex-1">Recording…</span>
+                <span className="text-sm tabular-nums text-red-500 font-medium">
+                  {`${Math.floor(recordingMs / 60000)}:${String(Math.floor((recordingMs % 60000) / 1000)).padStart(2, "0")}`}
+                </span>
+              </div>
+            ) : (
+              <div className="flex-1 rounded-2xl border border-border bg-card dark:bg-secondary overflow-hidden">
+                {imageUrl && (
+                  <div className="px-3 pt-2 relative">
+                    <div className="relative inline-block">
+                      <img src={imageUrl} alt="upload preview" className="h-14 rounded-md border border-border" />
+                      <button
+                        onClick={() => onImageChange && onImageChange(null)}
+                        className="absolute -top-1.5 -right-1.5 bg-destructive text-white rounded-full p-0.5 shadow-md"
+                      >
+                        <XIcon className="size-3" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
-              <Textarea
-                ref={textareaRef}
-                placeholder="Message..."
-                value={message}
-                onChange={(e) => {
-                  onMessageChange(e.target.value);
-                  e.target.style.height = "auto";
-                  e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
-                }}
-                className="min-h-[44px] max-h-[120px] resize-none border-0 bg-transparent px-3 py-3 text-[16px] placeholder:text-muted-foreground/50 focus-visible:ring-0 focus-visible:ring-offset-0 overflow-y-auto"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSend();
-                  }
-                }}
-                style={{ height: "44px" }}
-              />
-            </div>
+                )}
+                <Textarea
+                  ref={textareaRef}
+                  placeholder="Message..."
+                  value={message}
+                  onChange={(e) => {
+                    onMessageChange(e.target.value);
+                    e.target.style.height = "auto";
+                    e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
+                  }}
+                  className="min-h-[44px] max-h-[120px] resize-none border-0 bg-transparent px-3 py-3 text-[16px] placeholder:text-muted-foreground/50 focus-visible:ring-0 focus-visible:ring-offset-0 overflow-y-auto"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSend();
+                    }
+                  }}
+                  style={{ height: "44px" }}
+                />
+              </div>
+            )}
 
-            {/* Send button */}
-            <div className="shrink-0 pb-1">
-              <Button
-                size="icon"
-                onClick={handleSend}
-                disabled={!message.trim() && !imageUrl}
-                className="size-11 rounded-full shadow-sm"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-              </Button>
-            </div>
+            {/* Mic / Stop button */}
+            {onVoiceSend && (
+              <div className="shrink-0 pb-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={isRecording ? stopRecording : startRecording}
+                  className={`size-11 rounded-full border shadow-sm transition-all ${
+                    isRecording
+                      ? "border-red-400/60 bg-red-50 dark:bg-red-900/20 text-red-500 hover:bg-red-100"
+                      : "border-border dark:border-input"
+                  }`}
+                  title={isRecording ? "Stop recording" : "Record voice"}
+                >
+                  {isRecording
+                    ? <StopCircleIcon className="size-5" />
+                    : <MicIcon className="size-5 text-muted-foreground" />}
+                </Button>
+              </div>
+            )}
+
+            {/* Send button (hidden while recording) */}
+            {!isRecording && (
+              <div className="shrink-0 pb-1">
+                <Button
+                  size="icon"
+                  onClick={handleSend}
+                  disabled={!message.trim() && !imageUrl}
+                  className="size-11 rounded-full shadow-sm"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </div>

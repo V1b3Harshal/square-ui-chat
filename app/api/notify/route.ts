@@ -7,7 +7,7 @@ const redis = Redis.fromEnv();
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { sessionId, type, content, imageUrl, replyTo, messageId, userName, targetId, emoji } = body;
+    const { sessionId, type, content, imageUrl, replyTo, messageId, userName, targetId, emoji, audioBase64, mimeType } = body;
 
     if (!sessionId) return new Response("Missing sessionId", { status: 400 });
 
@@ -41,6 +41,41 @@ export async function POST(req: Request) {
         });
       }
       return new Response("OK");
+    }
+
+    // ── VOICE ──
+    if (type === "voice") {
+      const active = await redis.get("ghost:active");
+      if ((active as any)?.sessionId !== sessionId) return Response.json({ success: false });
+
+      if (!audioBase64) return Response.json({ success: false });
+
+      // Decode base64 → binary → Blob
+      const binary = atob(audioBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const ext = (mimeType || "audio/webm").includes("ogg") ? "ogg" : "webm";
+      const blob = new Blob([bytes], { type: mimeType || "audio/webm" });
+
+      const form = new FormData();
+      form.append("chat_id", CHAT_ID);
+      form.append("voice", blob, `voice.${ext}`);
+
+      const tgRes = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendVoice`, {
+        method: "POST", body: form,
+      });
+
+      if (tgRes.ok) {
+        const tgData = await tgRes.json();
+        const tgMsgId = tgData.result?.message_id;
+        const webId = messageId || crypto.randomUUID();
+        if (tgMsgId) {
+          await redis.set(`ghost:tgmap:${sessionId}:${tgMsgId}`,
+            JSON.stringify({ webId, content: "[Voice]", sender: "user" }), { ex: 3600 });
+          await redis.set(`ghost:webmap:${sessionId}:${webId}`, tgMsgId, { ex: 3600 });
+        }
+      }
+      return Response.json({ success: true });
     }
 
     // ── MESSAGE ──

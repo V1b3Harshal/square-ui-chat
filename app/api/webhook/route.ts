@@ -168,9 +168,12 @@ export async function POST(req: Request) {
     const sessionId = (active as any)?.sessionId;
     if (!sessionId) return new Response("OK");
 
+    const { voice, audio } = update.message;
     let imageUrl = null;
+    let audioUrl = null;
     let content = text || caption || "";
 
+    // Photo
     if (photo?.length > 0) {
       const fileId = photo[photo.length - 1].file_id;
       const fileRes = await fetch(`https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`);
@@ -178,7 +181,15 @@ export async function POST(req: Request) {
       if (fileData.ok) imageUrl = `https://api.telegram.org/file/bot${botToken}/${fileData.result.file_path}`;
     }
 
-    if (!content && !imageUrl) return new Response("OK");
+    // Voice / audio from admin
+    if (voice || audio) {
+      const fileId = (voice || audio).file_id;
+      const fileRes = await fetch(`https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`);
+      const fileData = await fileRes.json();
+      if (fileData.ok) audioUrl = `https://api.telegram.org/file/bot${botToken}/${fileData.result.file_path}`;
+    }
+
+    if (!content && !imageUrl && !audioUrl) return new Response("OK");
 
     // Resolve reply-to
     let replyTo = undefined;
@@ -193,13 +204,13 @@ export async function POST(req: Request) {
 
     const webMsgId = crypto.randomUUID();
     await pushReply(sessionId, {
-      id: webMsgId, sender: "admin", content, imageUrl, timestamp: Date.now(), replyTo,
+      id: webMsgId, sender: "admin", content, imageUrl, audioUrl, timestamp: Date.now(), replyTo,
     });
 
     // Store ID mapping
     if (tgMsgId) {
       await redis.set(`ghost:tgmap:${sessionId}:${tgMsgId}`,
-        JSON.stringify({ webId: webMsgId, content: content || "[Image]", sender: "admin" }), { ex: 3600 });
+        JSON.stringify({ webId: webMsgId, content: content || (audioUrl ? "[Voice]" : "[Image]"), sender: "admin" }), { ex: 3600 });
       await redis.set(`ghost:webmap:${sessionId}:${webMsgId}`, tgMsgId, { ex: 3600 });
     }
 

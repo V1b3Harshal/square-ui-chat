@@ -16,6 +16,7 @@ interface Message {
   sender: "user" | "ai";
   timestamp: Date;
   imageUrl?: string;
+  audioUrl?: string;
   replyTo?: ReplyTo;
   reaction?: string | null;
 }
@@ -95,6 +96,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
                   id: ev.id,
                   content: ev.content || "",
                   imageUrl: ev.imageUrl,
+                  audioUrl: ev.audioUrl,
                   sender: "ai" as const,
                   timestamp: new Date(ev.timestamp),
                   replyTo: ev.replyTo ? {
@@ -129,9 +131,35 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           messageId,
         }),
       });
-    } catch (error) {
-      // Silence errors
+    } catch {
+      // Silence
     }
+  };
+
+  const handleVoiceSend = async (audioBase64: string, mimeType: string) => {
+    if (!isGhostMode || !sessionId) return;
+    const localId = Date.now().toString();
+    // Add to local messages immediately
+    setMessages(prev => [...prev, {
+      id: localId,
+      content: "",
+      audioUrl: `data:${mimeType};base64,${audioBase64}`,
+      sender: "user",
+      timestamp: new Date(),
+    }]);
+    // Send to server
+    try {
+      await fetch("/api/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId, userName,
+          type: "voice",
+          audioBase64, mimeType,
+          messageId: localId,
+        }),
+      });
+    } catch { /* silent */ }
   };
 
   const handleReaction = async (targetId: string, emoji: string | null) => {
@@ -348,6 +376,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           timerEndsAt={timerEndsAt}
           adminLastSeen={adminLastSeen}
           killedReason={killedReason}
+          onVoiceSend={isGhostMode ? handleVoiceSend : undefined}
         />
       ) : (
         <ChatWelcomeScreen
