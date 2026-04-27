@@ -21,6 +21,20 @@ interface Message {
   replyTo?: ReplyTo;
 }
 
+function formatTime(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  const ss = s % 60;
+  return `${m}:${String(ss).padStart(2, "0")}`;
+}
+
+function formatLastSeen(ts: number): string {
+  const diff = Math.floor((Date.now() - ts) / 1000);
+  if (diff < 60) return "just now";
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  return `${Math.floor(diff / 3600)}h ago`;
+}
+
 interface ChatConversationViewProps {
   messages: Message[];
   message: string;
@@ -30,6 +44,9 @@ interface ChatConversationViewProps {
   imageUrl?: string | null;
   onImageChange?: (url: string | null) => void;
   onReaction?: (messageId: string, emoji: string | null) => void;
+  queueStatus?: { position: number; total: number } | null;
+  timerEndsAt?: number | null;
+  adminLastSeen?: number | null;
 }
 
 export function ChatConversationView({
@@ -41,6 +58,9 @@ export function ChatConversationView({
   imageUrl,
   onImageChange,
   onReaction,
+  queueStatus,
+  timerEndsAt,
+  adminLastSeen,
 }: ChatConversationViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -49,6 +69,19 @@ export function ChatConversationView({
 
   const [replyingTo, setReplyingTo] = useState<ReplyTo | null>(null);
   const [privacyMode, setPrivacyMode] = useState(false);
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
+
+  // Timer countdown
+  useEffect(() => {
+    if (!timerEndsAt) { setTimeLeft(null); return; }
+    const tick = () => {
+      const remaining = Math.max(0, timerEndsAt - Date.now());
+      setTimeLeft(remaining);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [timerEndsAt]);
 
   // Auto-scroll to bottom when messages change
   useEffect(() => {
@@ -103,31 +136,70 @@ export function ChatConversationView({
     <div className="flex h-full flex-col">
       {/* ── Header bar ── */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 sticky top-0 z-50 bg-background/80 backdrop-blur-md shadow-sm">
-        <div className="flex-1" />
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setPrivacyMode(!privacyMode)}
-          className="size-11 rounded-full bg-secondary/50"
-          title={privacyMode ? "Show all messages" : "Hide older messages"}
-        >
-          {privacyMode ? (
-            <EyeOffIcon className="size-5 text-muted-foreground" />
-          ) : (
-            <EyeIcon className="size-5 text-muted-foreground" />
+        {/* Admin online status */}
+        <div className="flex-1">
+          {adminLastSeen && (
+            <div className="flex items-center gap-1.5">
+              {Date.now() - adminLastSeen < 30000 ? (
+                <><span className="size-2 rounded-full bg-emerald-500 animate-pulse" /><span className="text-xs text-muted-foreground">online</span></>
+              ) : (
+                <><span className="size-2 rounded-full bg-muted-foreground/40" /><span className="text-xs text-muted-foreground">{formatLastSeen(adminLastSeen)}</span></>
+              )}
+            </div>
           )}
-        </Button>
-        <div className="flex-1 flex justify-end">
+        </div>
+        {/* Timer countdown pill */}
+        {timeLeft !== null && timeLeft > 0 && (
+          <div className="text-xs font-mono px-2 py-1 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20">
+            ⏱ {formatTime(timeLeft)}
+          </div>
+        )}
+        <div className="flex-1 flex justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setPrivacyMode(!privacyMode)}
+            className="size-9 rounded-full bg-secondary/50"
+            title={privacyMode ? "Show all messages" : "Hide older messages"}
+          >
+            {privacyMode ? (
+              <EyeOffIcon className="size-4 text-muted-foreground" />
+            ) : (
+              <EyeIcon className="size-4 text-muted-foreground" />
+            )}
+          </Button>
           <Button
             variant="ghost"
             size="icon"
             onClick={onReset}
-            className="size-11 rounded-full border border-border/50 bg-secondary/50"
+            className="size-9 rounded-full border border-border/50 bg-secondary/50 hover:bg-destructive/10 hover:text-destructive"
           >
-            <XIcon className="size-5 text-muted-foreground" />
+            <XIcon className="size-4 text-muted-foreground" />
           </Button>
         </div>
       </div>
+
+      {/* ── Queue waiting overlay ── */}
+      {queueStatus && (
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-background/95 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-4 max-w-xs text-center px-6">
+            <div className="text-3xl animate-pulse">{'✦'.repeat(queueStatus.position)}</div>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {queueStatus.position === 1
+                ? "Almost there. Sit tight."
+                : `${queueStatus.position} ahead of you. We'll get there.`}
+            </p>
+            <div className="flex gap-1 mt-2">
+              {Array.from({ length: Math.min(queueStatus.total, 5) }).map((_, i) => (
+                <div key={i} className={`h-1 w-6 rounded-full transition-all duration-500 ${
+                  i < queueStatus.position - 1 ? 'bg-muted-foreground/20' : i === queueStatus.position - 1 ? 'bg-primary' : 'bg-muted-foreground/10'
+                }`} />
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground/50 mt-2">You can still type — we'll deliver it.</p>
+          </div>
+        </div>
+      )}
 
       {/* ── Messages area (bottom-anchored like WhatsApp) ── */}
       <div

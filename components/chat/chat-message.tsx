@@ -152,17 +152,19 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
           {message.content && (
             <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{message.content}</p>
           )}
-
-          {/* Reaction bubble */}
-          {message.reaction && (
-            <div className={cn(
-              "absolute -bottom-3 text-[12px] bg-background border shadow-sm rounded-full px-1.5 py-0.5 animate-in zoom-in duration-200",
-              message.sender === "user" ? "right-2" : "left-2"
-            )}>
-              {message.reaction}
-            </div>
-          )}
         </div>
+
+        {/* Reaction bubble — outside bubble so it's not clipped */}
+        {message.reaction && (
+          <div className={cn(
+            "flex mt-0.5",
+            message.sender === "user" ? "justify-end pr-2" : "justify-start pl-2"
+          )}>
+            <span className="text-base bg-background border border-border/50 shadow-sm rounded-full px-1.5 py-0.5 leading-none select-none animate-in zoom-in-75 duration-150">
+              {message.reaction}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Desktop reply button (hover) */}
