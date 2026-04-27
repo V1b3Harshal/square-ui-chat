@@ -44,10 +44,9 @@ interface ChatConversationViewProps {
   imageUrl?: string | null;
   onImageChange?: (url: string | null) => void;
   onReaction?: (messageId: string, emoji: string | null) => void;
-  queueStatus?: { position: number; total: number } | null;
   timerEndsAt?: number | null;
   adminLastSeen?: number | null;
-  isKilled?: boolean;
+  killedReason?: string | null;
 }
 
 export function ChatConversationView({
@@ -59,10 +58,9 @@ export function ChatConversationView({
   imageUrl,
   onImageChange,
   onReaction,
-  queueStatus,
   timerEndsAt,
   adminLastSeen,
-  isKilled,
+  killedReason,
 }: ChatConversationViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -72,16 +70,11 @@ export function ChatConversationView({
   const [replyingTo, setReplyingTo] = useState<ReplyTo | null>(null);
   const [privacyMode, setPrivacyMode] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
-  const [sessionEnded, setSessionEnded] = useState(false);
+  const [showEnded, setShowEnded] = useState(false);
 
-  // Count buffered queue messages (limit to 2)
-  const queueMsgCount = queueStatus ? messages.filter(m => m.sender === "user").length : 0;
-  const queueFull = queueStatus ? queueMsgCount >= 2 : false;
-
-  // Show ended banner when killed
   useEffect(() => {
-    if (isKilled) setSessionEnded(true);
-  }, [isKilled]);
+    if (killedReason) setShowEnded(true);
+  }, [killedReason]);
 
   // Timer countdown
   useEffect(() => {
@@ -191,32 +184,18 @@ export function ChatConversationView({
         </div>
       </div>
 
-      {/* ── Queue waiting banner (compact — does NOT block input) ── */}
-      {queueStatus && (
-        <div className="mx-3 md:mx-6 mt-2 mb-1 px-4 py-3 rounded-2xl bg-muted/50 border border-border/40 flex items-center gap-3">
-          <div className="text-lg shrink-0 animate-pulse">✦</div>
-          <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium text-foreground/80">
-              {queueStatus.position === 1 ? "Almost there — you're next." : `#${queueStatus.position} in line. Hang tight.`}
-            </p>
-            <p className="text-[11px] text-muted-foreground/60 mt-0.5">You can send up to 2 messages. We'll deliver them.</p>
-          </div>
-          <div className="flex gap-0.5 shrink-0">
-            {Array.from({ length: Math.min(queueStatus.total, 5) }).map((_, i) => (
-              <div key={i} className={`h-1 w-4 rounded-full ${
-                i === queueStatus.position - 1 ? 'bg-primary' : 'bg-muted-foreground/20'
-              }`} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── Session ended banner ── */}
-      {sessionEnded && (
-        <div className="mx-3 md:mx-6 mt-2 mb-1 px-4 py-3 rounded-2xl bg-destructive/8 border border-destructive/20 flex items-center gap-3">
-          <span className="text-sm">🌚</span>
-          <p className="text-xs text-muted-foreground flex-1">This session wrapped up. Start fresh whenever.</p>
-          <button onClick={() => setSessionEnded(false)} className="text-xs text-muted-foreground/50 hover:text-muted-foreground">×</button>
+      {/* ── Session ended / replaced banner ── */}
+      {showEnded && (
+        <div className="mx-3 md:mx-6 mt-2 mb-1 px-4 py-3 rounded-2xl bg-muted/60 border border-border/50 flex items-center gap-3">
+          <span className="text-base">{killedReason === "replaced" ? "🌀" : "🌚"}</span>
+          <p className="text-xs text-muted-foreground flex-1">
+            {killedReason === "replaced"
+              ? "Someone else joined. This session ended."
+              : killedReason === "timer"
+              ? "Time's up. Session closed."
+              : "Session ended."}
+          </p>
+          <button onClick={() => setShowEnded(false)} className="text-muted-foreground/40 hover:text-muted-foreground text-sm">×</button>
         </div>
       )}
 
@@ -326,20 +305,14 @@ export function ChatConversationView({
 
             {/* Send button */}
             <div className="shrink-0 pb-1">
-              {queueFull ? (
-                <div className="size-11 flex items-center justify-center rounded-full bg-muted text-muted-foreground/40 text-xs" title="2 message limit while waiting">
-                  ✓✓
-                </div>
-              ) : (
-                <Button
-                  size="icon"
-                  onClick={handleSend}
-                  disabled={(!message.trim() && !imageUrl) || (sessionEnded && !queueStatus)}
-                  className="size-11 rounded-full shadow-sm"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-                </Button>
-              )}
+              <Button
+                size="icon"
+                onClick={handleSend}
+                disabled={!message.trim() && !imageUrl}
+                className="size-11 rounded-full shadow-sm"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+              </Button>
             </div>
           </div>
         </div>

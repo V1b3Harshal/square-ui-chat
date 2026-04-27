@@ -44,10 +44,9 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
   const [selectedModel, setSelectedModel] = useState("hprime-3");
   const [isConversationStarted, setIsConversationStarted] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [queueStatus, setQueueStatus] = useState<{ position: number; total: number } | null>(null);
   const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null);
   const [adminLastSeen, setAdminLastSeen] = useState<number | null>(null);
-  const [isKilled, setIsKilled] = useState(false);
+  const [killedReason, setKilledReason] = useState<string | null>(null);
 
   // Ghost mode states
   const onEndSessionRef = useRef(onEndSession);
@@ -67,78 +66,53 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
         
         if (data.killed) {
           clearInterval(pollInterval);
-          setIsKilled(true);
-          // Brief feedback delay then tear down
+          setKilledReason(data.reason || "ended");
           setTimeout(() => {
             if (onEndSessionRef.current) onEndSessionRef.current();
-          }, 2000);
+          }, 2500);
           return;
         }
-        
-        // Update queue status
-        if (data.queueStatus !== undefined) {
-          setQueueStatus(data.queueStatus); // null when active, { position, total } when waiting
-        }
-        
-        // Update admin online status
+
         if (data.adminLastSeen !== undefined) setAdminLastSeen(data.adminLastSeen);
-
-        // Update timer
         if (data.timerInfo?.endsAt) setTimerEndsAt(data.timerInfo.endsAt);
+        if (data.timerInfo?.endsAt === null) setTimerEndsAt(null);
 
-        // Process events
         if (data.messages && data.messages.length > 0) {
           const events = data.messages.map((m: any) => typeof m === "string" ? JSON.parse(m) : m);
-          
           setMessages((prev) => {
-            let nextMessages = [...prev];
-            const existingIds = new Set(nextMessages.map(m => m.id));
-            
+            let next = [...prev];
+            const ids = new Set(next.map(m => m.id));
             for (const ev of events) {
               if (ev.type === "reaction") {
-                nextMessages = nextMessages.map(msg =>
-                  msg.id === ev.targetId ? { ...msg, reaction: ev.emoji } : msg
-                );
+                next = next.map(msg => msg.id === ev.targetId ? { ...msg, reaction: ev.emoji } : msg);
               } else if (ev.type === "delete") {
-                nextMessages = nextMessages.filter(msg => msg.id !== ev.targetId);
+                next = next.filter(msg => msg.id !== ev.targetId);
               } else if (ev.type === "timer") {
                 setTimerEndsAt(ev.endsAt);
-              } else if (ev.type === "promoted") {
-                // Promoted — now active. Clear queue status.
-                setQueueStatus(null);
-              } else if (ev.sender === "admin") {
-                // Deduplicate by ID to prevent double-delivery
-                if (!existingIds.has(ev.id)) {
-                  existingIds.add(ev.id);
-                  nextMessages.push({
-                    id: ev.id,
-                    content: ev.content || "",
-                    imageUrl: ev.imageUrl,
-                    sender: "ai" as const,
-                    timestamp: new Date(ev.timestamp),
-                    replyTo: ev.replyTo ? {
-                      id: ev.replyTo.id,
-                      content: ev.replyTo.content,
-                      sender: ev.replyTo.sender === "user" ? ("user" as const) : ("ai" as const)
-                    } : undefined,
-                  });
-                }
+              } else if (ev.sender === "admin" && !ids.has(ev.id)) {
+                ids.add(ev.id);
+                next.push({
+                  id: ev.id,
+                  content: ev.content || "",
+                  imageUrl: ev.imageUrl,
+                  sender: "ai" as const,
+                  timestamp: new Date(ev.timestamp),
+                  replyTo: ev.replyTo ? {
+                    id: ev.replyTo.id,
+                    content: ev.replyTo.content,
+                    sender: ev.replyTo.sender === "user" ? ("user" as const) : ("ai" as const),
+                  } : undefined,
+                });
               }
             }
-            return nextMessages;
+            return next;
           });
         }
-      } catch (err) {
-        // Silence polling errors
-      }
+      } catch { /* silent */ }
     }, 800);
 
     return () => clearInterval(pollInterval);
   }, [isGhostMode, sessionId]);
-
-  useEffect(() => {
-    // Leftover effect removed
-  }, [isGhostMode]);
 
   const sendGhostMessage = async (content: string, imageToUpload?: string | null, replyTo?: ReplyTo, messageId?: string) => {
     try {
@@ -254,84 +228,53 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
 
   const handleSend = async () => {
     if (!message.trim() && !imageUrl) return;
-    
+
     if (selectedMode === "think" && !isGhostMode && onActivateGhost) {
       try {
         const response = await fetch("/api/activate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: "think", userName }),
+          body: JSON.stringify({ userName }),
         });
         if (response.ok) {
           const data = await response.json();
-
-          // Activate Ghost Mode (starts polling) regardless of active/queued
           onActivateGhost(data.sessionId);
-
-          // Switch to conversation view immediately
           setIsConversationStarted(true);
-
-          if (data.status === "queued") {
-            // Show waiting state — user's message is buffered server-side via notify
-            setQueueStatus({ position: data.position, total: data.position });
-            // Still buffer the first message so it arrives when admin picks them
-            await fetch("/api/notify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                sessionId: data.sessionId,
-                userName,
-                type: "message",
-                content: message,
-                imageUrl,
-              }),
-            });
-            // Show message in UI even while waiting
-            setMessages([{
-              id: Date.now().toString(),
+          // Send first message
+          await fetch("/api/notify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sessionId: data.sessionId,
+              userName,
+              type: "message",
               content: message,
-              imageUrl: imageUrl || undefined,
-              sender: "user",
-              timestamp: new Date(),
-            }]);
-          } else {
-            // Active — send first message normally
-            await fetch("/api/notify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                sessionId: data.sessionId,
-                userName,
-                type: "message",
-                content: message,
-                imageUrl,
-              }),
-            });
-            setMessages([{
-              id: Date.now().toString(),
-              content: message,
-              imageUrl: imageUrl || undefined,
-              sender: "user",
-              timestamp: new Date(),
-            }]);
-          }
-
+              imageUrl,
+            }),
+          });
+          setMessages([{
+            id: Date.now().toString(),
+            content: message,
+            imageUrl: imageUrl || undefined,
+            sender: "user",
+            timestamp: new Date(),
+          }]);
           setMessage("");
           setImageUrl(null);
           return;
         }
       } catch (err) {
-        console.error("Failed to activate think mode", err);
+        console.error("Activate failed", err);
       }
     }
-    
+
     if (isGhostMode) {
       sendGhostMessage(message, imageUrl);
     } else {
       setIsConversationStarted(true);
       streamAIResponse(message, []);
     }
-    
+
     setMessage("");
     setImageUrl(null);
   };
@@ -402,10 +345,9 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           imageUrl={imageUrl}
           onImageChange={setImageUrl}
           onReaction={handleReaction}
-          queueStatus={queueStatus}
           timerEndsAt={timerEndsAt}
           adminLastSeen={adminLastSeen}
-          isKilled={isKilled}
+          killedReason={killedReason}
         />
       ) : (
         <ChatWelcomeScreen
