@@ -366,28 +366,20 @@ export async function POST(req: Request) {
     }));
     await redis.expire(`ghost:replies:${sessionId}`, 600);
 
-    // Map IDs bidirectionally + attach delete button to admin message
+    // Map IDs bidirectionally
     if (msgId) {
       await redis.set(`ghost:tgmap:${sessionId}:${msgId}`,
         JSON.stringify({ webId: webMsgId, content: content || "[Image]", sender: "admin" }),
         { ex: 3600 });
       await redis.set(`ghost:webmap:${sessionId}:${webMsgId}`, msgId, { ex: 3600 });
 
-      // Add a quick-delete reply button under the message
-      await fetch(`https://api.telegram.org/bot${botToken}/editMessageReplyMarkup`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: chatId,
-          message_id: msgId,
-          reply_markup: {
-            inline_keyboard: [[
-              { text: "🗑 Delete from UI", callback_data: `cmd_del_${webMsgId}` },
-              { text: "✓ Dismiss", callback_data: "cmd_dismiss" }
-            ]]
-          }
-        })
-      });
+      // Send a separate "Action" message with the delete button
+      // This is necessary because bots can't add buttons to your own messages
+      await sendWithButtons(botToken, chatId, "↳ _Action for message above:_", 
+        [[
+          { text: "🗑 Delete from UI", callback_data: `cmd_del_${webMsgId}` },
+          { text: "✓ Dismiss", callback_data: "cmd_dismiss" }
+        ]], true);
     }
 
     return new Response("OK");

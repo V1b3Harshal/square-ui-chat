@@ -20,6 +20,20 @@ export async function POST(req: Request) {
     const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
     const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 
+    const controlButtons = [
+      [
+        { text: "⏱ 5m", callback_data: "cmd_timer_5" },
+        { text: "⏱ 15m", callback_data: "cmd_timer_15" },
+        { text: "⏱ 30m", callback_data: "cmd_timer_30" },
+      ],
+      [
+        { text: "⏭ Next", callback_data: "cmd_next" },
+        { text: "🦵 Kick", callback_data: "cmd_kick" },
+        { text: "📋 List", callback_data: "cmd_list" },
+      ],
+      [{ text: "🛑 End Session", callback_data: "cmd_end" }]
+    ];
+
     // Handle disconnect (works for both active and queued sessions)
     if (type === "disconnect") {
       const activeSession = await redis.get("ghost:active");
@@ -92,8 +106,9 @@ export async function POST(req: Request) {
           createdAt: Date.now()
         };
         await redis.set("ghost:active", JSON.stringify(sessionData));
-        await sendTelegramMessage(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
-          `🚨 *Ghost Mode Activated*\n👤 User: ${userName || "User"}\nSession: \`${sessionId}\``);
+        await sendTelegramWithButtons(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+          `🚨 *Ghost Mode Activated*\n👤 User: *${userName || "User"}*\nSession: \`${sessionId}\``,
+          controlButtons);
         return Response.json({ status: "active" });
       }
 
@@ -109,8 +124,9 @@ export async function POST(req: Request) {
         await redis.rpush("ghost:queue", JSON.stringify(sessionData));
         await redis.expire("ghost:queue", 3600);
         const position = queue.length + 1;
-        await sendTelegramMessage(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
-          `📬 *New user in queue* [#${position}]\n👤 ${userName || "User"}\nSession: \`${sessionId}\``);
+        await sendTelegramWithButtons(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+          `📬 *New user in queue* [#${position}]\n👤 *${userName || "User"}*\nSession: \`${sessionId}\``,
+          [[{ text: "📋 View Queue", callback_data: "cmd_list" }]]);
       }
 
       const currentQueue = await redis.lrange("ghost:queue", 0, -1);
@@ -222,5 +238,18 @@ async function sendTelegramMessage(token: string, chatId: string, text: string) 
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, text, parse_mode: "Markdown" })
+  });
+}
+
+async function sendTelegramWithButtons(token: string, chatId: string, text: string, buttons: any[][]) {
+  return fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      parse_mode: "Markdown",
+      reply_markup: { inline_keyboard: buttons }
+    }),
   });
 }
