@@ -52,25 +52,6 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
   const onEndSessionRef = useRef(onEndSession);
   onEndSessionRef.current = onEndSession;
 
-  // ── JOIN: seed the queue / become active as soon as ghost mode starts ──
-  useEffect(() => {
-    if (!isGhostMode || !sessionId || !userName) return;
-    // Fire-and-forget — notify server this session is joining
-    fetch("/api/notify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId, userName, type: "join" }),
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        if (data.status === "queued") {
-          setQueueStatus({ position: data.position, total: data.position });
-        }
-        // If active, queueStatus stays null (already default)
-      })
-      .catch(() => {});
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGhostMode, sessionId]);
 
   // Poll for admin replies when Ghost mode is active
   useEffect(() => {
@@ -272,32 +253,58 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
         });
         if (response.ok) {
           const data = await response.json();
+
+          // Activate Ghost Mode (starts polling) regardless of active/queued
           onActivateGhost(data.sessionId);
-          // Wait for state to catch up by calling a manual fetch to notify for the very first message
-          await fetch("/api/notify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              sessionId: data.sessionId,
-              userName,
-              type: "message",
-              content: message,
-              imageUrl,
-            }),
-          });
-          
-          // Transition the UI so it looks like a normal chat started
+
+          // Switch to conversation view immediately
           setIsConversationStarted(true);
-          setMessages([
-            {
+
+          if (data.status === "queued") {
+            // Show waiting state — user's message is buffered server-side via notify
+            setQueueStatus({ position: data.position, total: data.position });
+            // Still buffer the first message so it arrives when admin picks them
+            await fetch("/api/notify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                sessionId: data.sessionId,
+                userName,
+                type: "message",
+                content: message,
+                imageUrl,
+              }),
+            });
+            // Show message in UI even while waiting
+            setMessages([{
               id: Date.now().toString(),
               content: message,
               imageUrl: imageUrl || undefined,
               sender: "user",
               timestamp: new Date(),
-            }
-          ]);
-          
+            }]);
+          } else {
+            // Active — send first message normally
+            await fetch("/api/notify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                sessionId: data.sessionId,
+                userName,
+                type: "message",
+                content: message,
+                imageUrl,
+              }),
+            });
+            setMessages([{
+              id: Date.now().toString(),
+              content: message,
+              imageUrl: imageUrl || undefined,
+              sender: "user",
+              timestamp: new Date(),
+            }]);
+          }
+
           setMessage("");
           setImageUrl(null);
           return;
