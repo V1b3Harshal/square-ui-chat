@@ -47,6 +47,7 @@ interface ChatConversationViewProps {
   imageUrl?: string | null;
   onImageChange?: (url: string | null) => void;
   onReaction?: (messageId: string, emoji: string | null) => void;
+  onExpire?: (messageId: string) => void;
   timerEndsAt?: number | null;
   adminLastSeen?: number | null;
   killedReason?: string | null;
@@ -62,6 +63,7 @@ export function ChatConversationView({
   imageUrl,
   onImageChange,
   onReaction,
+  onExpire,
   timerEndsAt,
   adminLastSeen,
   killedReason,
@@ -291,6 +293,7 @@ export function ChatConversationView({
                   onReply={handleReply}
                   onScrollToMessage={handleScrollToMessage}
                   onReaction={onReaction}
+                  onExpire={onExpire}
                 />
               </div>
             ))}

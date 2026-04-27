@@ -162,6 +162,10 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
     } catch { /* silent */ }
   };
 
+  const handleExpire = (messageId: string) => {
+    setMessages(prev => prev.filter(m => m.id !== messageId));
+  };
+
   const handleReaction = async (targetId: string, emoji: string | null) => {
     setMessages(prev => prev.map(msg => msg.id === targetId ? { ...msg, reaction: emoji } : msg));
     if (isGhostMode) {
@@ -377,6 +381,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           adminLastSeen={adminLastSeen}
           killedReason={killedReason}
           onVoiceSend={isGhostMode ? handleVoiceSend : undefined}
+          onExpire={handleExpire}
         />
       ) : (
         <ChatWelcomeScreen

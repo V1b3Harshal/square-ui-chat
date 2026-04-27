@@ -35,11 +35,28 @@ export async function POST(req: Request) {
     if (existing) {
       const old = (existing as any);
       const oldId = old?.sessionId;
+      const oldName = old?.userName || "Someone";
+      const oldAge = old?.createdAt ? Math.round((Date.now() - old.createdAt) / 1000) : null;
+      const ageStr = oldAge != null
+        ? oldAge < 60 ? `${oldAge}s ago` : `${Math.round(oldAge / 60)}m ago`
+        : "";
       if (oldId) {
-        // Signal the old session to show the ended banner
+        // Signal old session
         await redis.set(`ghost:kill:${oldId}`, "replaced", { ex: 30 });
         await redis.del(`ghost:timer:${oldId}`);
         await redis.del(`ghost:replies:${oldId}`);
+        // Notify admin
+        if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+          await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: TELEGRAM_CHAT_ID,
+              text: `💨 *${oldName}* left ${ageStr ? `(joined ${ageStr})` : ""} — replaced by *${userName}*`,
+              parse_mode: "Markdown",
+            }),
+          });
+        }
       }
     }
 
