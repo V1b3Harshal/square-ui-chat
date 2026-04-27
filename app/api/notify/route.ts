@@ -141,6 +141,22 @@ export async function POST(req: Request) {
 
       // If not active, store in waiting messages and update queue counter
       if (!isActive) {
+        // Auto-queue if somehow join was missed
+        const queue = await redis.lrange("ghost:queue", 0, -1);
+        const alreadyQueued = queue.some((q: any) => {
+          const parsed = typeof q === "string" ? JSON.parse(q) : q;
+          return parsed.sessionId === sessionId;
+        });
+        if (!alreadyQueued) {
+          const sessionData = { sessionId, userName: userName || "User", createdAt: Date.now(), msgs: 0 };
+          await redis.rpush("ghost:queue", JSON.stringify(sessionData));
+          await redis.expire("ghost:queue", 3600);
+          const position = queue.length + 1;
+          await sendTelegramWithButtons(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+            `📬 *New user in queue* [#${position}]\n👤 *${userName || "User"}*`,
+            [[{ text: "📋 View Queue", callback_data: "cmd_list" }]]);
+        }
+
         const waitPayload = {
           id: messageId || crypto.randomUUID(),
           content,
@@ -149,12 +165,13 @@ export async function POST(req: Request) {
           timestamp: Date.now(),
           replyTo
         };
-        // Store for admin to view on /pick
+        // Store buffered messages for when admin picks this session
         await redis.rpush(`ghost:waiting:${sessionId}`, JSON.stringify(waitPayload));
         await redis.expire(`ghost:waiting:${sessionId}`, 3600);
+
         // Update queue item msg count
-        const queue = await redis.lrange("ghost:queue", 0, -1);
-        const updatedQueue = queue.map((q: any) => {
+        const updatedQueue = await redis.lrange("ghost:queue", 0, -1);
+        const newQueue = updatedQueue.map((q: any) => {
           const parsed = typeof q === "string" ? JSON.parse(q) : q;
           if (parsed.sessionId === sessionId) {
             return JSON.stringify({ ...parsed, msgs: (parsed.msgs || 0) + 1 });
@@ -162,11 +179,15 @@ export async function POST(req: Request) {
           return typeof q === "string" ? q : JSON.stringify(q);
         });
         await redis.del("ghost:queue");
-        for (const item of updatedQueue) {
-          await redis.rpush("ghost:queue", item);
-        }
+        for (const item of newQueue) await redis.rpush("ghost:queue", item);
         await redis.expire("ghost:queue", 3600);
-        return Response.json({ success: true, queued: true });
+
+        const currentQueue = await redis.lrange("ghost:queue", 0, -1);
+        const pos = currentQueue.findIndex((q: any) => {
+          const p = typeof q === "string" ? JSON.parse(q) : q;
+          return p.sessionId === sessionId;
+        });
+        return Response.json({ success: true, queued: true, position: pos + 1 });
       }
 
       // Active session — send to Telegram

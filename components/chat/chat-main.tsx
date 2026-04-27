@@ -52,6 +52,26 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
   const onEndSessionRef = useRef(onEndSession);
   onEndSessionRef.current = onEndSession;
 
+  // ── JOIN: seed the queue / become active as soon as ghost mode starts ──
+  useEffect(() => {
+    if (!isGhostMode || !sessionId || !userName) return;
+    // Fire-and-forget — notify server this session is joining
+    fetch("/api/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, userName, type: "join" }),
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (data.status === "queued") {
+          setQueueStatus({ position: data.position, total: data.position });
+        }
+        // If active, queueStatus stays null (already default)
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGhostMode, sessionId]);
+
   // Poll for admin replies when Ghost mode is active
   useEffect(() => {
     if (!isGhostMode || !sessionId) return;
@@ -70,7 +90,9 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
         }
         
         // Update queue status
-        if (data.queueStatus !== undefined) setQueueStatus(data.queueStatus);
+        if (data.queueStatus !== undefined) {
+          setQueueStatus(data.queueStatus); // null when active, { position, total } when waiting
+        }
         
         // Update admin online status
         if (data.adminLastSeen !== undefined) setAdminLastSeen(data.adminLastSeen);

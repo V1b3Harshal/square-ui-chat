@@ -366,20 +366,12 @@ export async function POST(req: Request) {
     }));
     await redis.expire(`ghost:replies:${sessionId}`, 600);
 
-    // Map IDs bidirectionally
+    // Map IDs bidirectionally (for /del command and reactions)
     if (msgId) {
       await redis.set(`ghost:tgmap:${sessionId}:${msgId}`,
         JSON.stringify({ webId: webMsgId, content: content || "[Image]", sender: "admin" }),
         { ex: 3600 });
       await redis.set(`ghost:webmap:${sessionId}:${webMsgId}`, msgId, { ex: 3600 });
-
-      // Send a separate "Action" message with the delete button
-      // This is necessary because bots can't add buttons to your own messages
-      await sendWithButtons(botToken, chatId, "↳ _Action for message above:_", 
-        [[
-          { text: "🗑 Delete from UI", callback_data: `cmd_del_${webMsgId}` },
-          { text: "✓ Dismiss", callback_data: "cmd_dismiss" }
-        ]], true);
     }
 
     return new Response("OK");
