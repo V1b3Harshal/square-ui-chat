@@ -52,6 +52,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
   // Ghost mode states
   const onEndSessionRef = useRef(onEndSession);
   onEndSessionRef.current = onEndSession;
+  const activatingRef = useRef(false); // prevents double-activate
 
 
   // Poll for admin replies when Ghost mode is active
@@ -261,7 +262,18 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
   const handleSend = async () => {
     if (!message.trim() && !imageUrl) return;
 
-    if (selectedMode === "think" && !isGhostMode && onActivateGhost) {
+    // Already in ghost mode — just send normally, never re-activate
+    if (isGhostMode) {
+      sendGhostMessage(message, imageUrl);
+      setMessage("");
+      setImageUrl(null);
+      return;
+    }
+
+    if (selectedMode === "think" && onActivateGhost) {
+      // Prevent double-fire (React StrictMode, rapid taps, etc.)
+      if (activatingRef.current) return;
+      activatingRef.current = true;
       try {
         const response = await fetch("/api/activate", {
           method: "POST",
@@ -297,16 +309,14 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
         }
       } catch (err) {
         console.error("Activate failed", err);
+      } finally {
+        activatingRef.current = false;
       }
     }
 
-    if (isGhostMode) {
-      sendGhostMessage(message, imageUrl);
-    } else {
-      setIsConversationStarted(true);
-      streamAIResponse(message, []);
-    }
-
+    // Non-ghost AI mode
+    setIsConversationStarted(true);
+    streamAIResponse(message, []);
     setMessage("");
     setImageUrl(null);
   };

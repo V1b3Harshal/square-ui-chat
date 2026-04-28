@@ -181,12 +181,17 @@ export async function POST(req: Request) {
       if (fileData.ok) imageUrl = `https://api.telegram.org/file/bot${botToken}/${fileData.result.file_path}`;
     }
 
-    // Voice / audio from admin
+    // Voice / audio from admin → proxy through our API to avoid CORS
     if (voice || audio) {
       const fileId = (voice || audio).file_id;
       const fileRes = await fetch(`https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`);
       const fileData = await fileRes.json();
-      if (fileData.ok) audioUrl = `https://api.telegram.org/file/bot${botToken}/${fileData.result.file_path}`;
+      if (fileData.ok) {
+        const tgFileUrl = `https://api.telegram.org/file/bot${botToken}/${fileData.result.file_path}`;
+        // Wrap in our proxy so browser can load without CORS issues
+        const appUrl = new URL(req.url).origin;
+        audioUrl = `${appUrl}/api/audio-proxy?url=${encodeURIComponent(tgFileUrl)}`;
+      }
     }
 
     if (!content && !imageUrl && !audioUrl) return new Response("OK");

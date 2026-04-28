@@ -11,11 +11,16 @@ export async function GET(req: Request) {
     if (!sessionId) return new Response("Missing sessionId", { status: 400 });
 
     // Refresh heartbeat
-    await redis.set(`ghost:heartbeat:${sessionId}`, "1", { ex: 20 });
+    await redis.set(`ghost:heartbeat:${sessionId}`, "1", { ex: 30 });
 
     // Check active session
     const active = await redis.get("ghost:active");
     const activeId = (active as any)?.sessionId;
+
+    // Refresh TTL while user is active (prevents 10-min expiry killing live sessions)
+    if (activeId === sessionId && active) {
+      await redis.set("ghost:active", JSON.stringify(active), { ex: 7200 }); // 2 hours rolling
+    }
 
     // Check kill flag (either kicked or replaced by new user)
     const killReason = await redis.get(`ghost:kill:${sessionId}`);
@@ -23,14 +28,19 @@ export async function GET(req: Request) {
       await redis.del(`ghost:kill:${sessionId}`);
       return Response.json({
         killed: true,
-        reason: killReason, // "replaced" | "1" (admin kick)
+        reason: killReason,
         messages: [],
       });
     }
 
-    // If not the active session, we're in a stale state — kill
-    if (activeId !== sessionId) {
+    // If not the active session and another session IS active, we're displaced
+    if (activeId && activeId !== sessionId) {
       return Response.json({ killed: true, reason: "replaced", messages: [] });
+    }
+
+    // If no active session at all (key expired without replacement), just kill quietly
+    if (!activeId) {
+      return Response.json({ killed: true, reason: "expired", messages: [] });
     }
 
     // Active session — collect replies
