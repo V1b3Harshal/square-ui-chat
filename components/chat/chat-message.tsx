@@ -88,14 +88,14 @@ function AudioPlayer({ url, isUser, onEnded }: { url: string; isUser: boolean; o
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
   return (
-    <div className={cn("flex items-center gap-2.5 min-w-[190px]", isUser ? "text-primary-foreground" : "text-foreground")}>
+    <div className={cn("flex items-center gap-2.5 min-w-[190px]", isUser ? "text-chat-sent-fg" : "text-chat-received-fg")}>
       <audio ref={audioRef} src={url} preload="metadata" crossOrigin="anonymous" />
       <button
         onClick={toggle}
         disabled={!ready}
         className={cn(
           "shrink-0 size-9 rounded-full flex items-center justify-center transition-all",
-          isUser ? "bg-primary-foreground/20 hover:bg-primary-foreground/30" : "bg-primary/10 hover:bg-primary/20",
+          isUser ? "bg-chat-sent-fg/10 hover:bg-chat-sent-fg/20" : "bg-chat-received-fg/10 hover:bg-chat-received-fg/20",
           !ready && "opacity-50 cursor-not-allowed"
         )}
       >
@@ -111,21 +111,21 @@ function AudioPlayer({ url, isUser, onEnded }: { url: string; isUser: boolean; o
       <div className="flex-1 flex flex-col gap-1 min-w-0">
         <div
           className={cn("h-1.5 rounded-full cursor-pointer relative overflow-hidden",
-            isUser ? "bg-primary-foreground/25" : "bg-muted-foreground/20")}
+            isUser ? "bg-chat-sent-fg/20" : "bg-chat-received-fg/20")}
           onClick={seek}
         >
           <div
-            className={cn("h-full rounded-full", isUser ? "bg-primary-foreground" : "bg-primary")}
+            className={cn("h-full rounded-full", isUser ? "bg-chat-sent-fg" : "bg-chat-received-fg")}
             style={{ width: `${progress * 100}%`, transition: playing ? "none" : "width 0.2s ease" }}
           />
           {/* Thumb */}
           <div
             className={cn("absolute top-1/2 -translate-y-1/2 size-2.5 rounded-full shadow",
-              isUser ? "bg-primary-foreground" : "bg-primary")}
+              isUser ? "bg-chat-sent-fg" : "bg-chat-received-fg")}
             style={{ left: `calc(${progress * 100}% - 5px)` }}
           />
         </div>
-        <span className={cn("text-[10px] tabular-nums", isUser ? "text-primary-foreground/60" : "text-muted-foreground/70")}>
+        <span className={cn("text-[10px] tabular-nums", isUser ? "text-chat-sent-fg/60" : "text-chat-received-fg/60")}>
           {ready ? `${fmt(currentTime)} / ${fmt(duration)}` : "Loading…"}
         </span>
       </div>
@@ -134,7 +134,7 @@ function AudioPlayer({ url, isUser, onEnded }: { url: string; isUser: boolean; o
       <div className="flex items-center gap-px shrink-0">
         {[3, 6, 9, 7, 11, 8, 5, 9, 6, 4].map((h, i) => (
           <div key={i} className={cn("w-0.5 rounded-full",
-            isUser ? "bg-primary-foreground/50" : "bg-muted-foreground/30"
+            isUser ? "bg-chat-sent-fg/40" : "bg-chat-received-fg/40"
           )}
           style={{
             height: `${h * 1.8}px`,
