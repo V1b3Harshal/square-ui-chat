@@ -66,43 +66,43 @@
 }
 
 .dark {
-  --background: oklch(0.12 0.002 0); /* Ultra premium dark coal `#0c0c0e` */
-  --foreground: oklch(0.93 0.002 0); /* Off-white `#e4e4e7` */
-  --card: oklch(0.16 0.002 0); /* Premium dark gray `#141416` */
+  --background: oklch(0.21 0.002 0); /* ChatGPT main background `#212121` */
+  --foreground: oklch(0.93 0.002 0); /* Off-white `#ececec` */
+  --card: oklch(0.28 0.002 0); /* ChatGPT card/input background `#2f2f2f` */
   --card-foreground: oklch(0.93 0.002 0);
-  --popover: oklch(0.16 0.002 0);
+  --popover: oklch(0.28 0.002 0);
   --popover-foreground: oklch(0.93 0.002 0);
   --primary: oklch(0.65 0.11 180);
   --primary-foreground: oklch(0.12 0.002 0);
-  --secondary: oklch(0.19 0.002 0); /* Slate-charcoal `#1d1d20` */
+  --secondary: oklch(0.28 0.002 0);
   --secondary-foreground: oklch(0.93 0.002 0);
-  --muted: oklch(0.16 0.002 0);
-  --muted-foreground: oklch(0.65 0.002 0); /* Zinc gray `#9a9a9f` */
-  --accent: oklch(0.20 0.002 0);
+  --muted: oklch(0.28 0.002 0);
+  --muted-foreground: oklch(0.72 0.002 0); /* ChatGPT secondary text `#b4b4b4` */
+  --accent: oklch(0.28 0.002 0);
   --accent-foreground: oklch(0.93 0.002 0);
   --destructive: oklch(0.60 0.18 29);
   --destructive-foreground: oklch(0.93 0.002 0);
-  --border: oklch(0.20 0.002 0); /* Clean zinc gray borders */
-  --input: oklch(0.20 0.002 0);
+  --border: oklch(0.32 0.002 0); /* ChatGPT border line `#383838` */
+  --input: oklch(0.32 0.002 0);
   --ring: oklch(0.65 0.11 180);
   --chart-1: oklch(0.7610 0.2015 149.7403);
   --chart-2: oklch(0.6509 0.1283 170.4258);
   --chart-3: oklch(0.5762 0.0995 182.3964);
   --chart-4: oklch(0.7356 0.1370 232.8053);
   --chart-5: oklch(0.4335 0.0754 182.2315);
-  --sidebar: oklch(0.14 0.002 0);
+  --sidebar: oklch(0.15 0.002 0); /* ChatGPT sidebar background `#171717` */
   --sidebar-foreground: oklch(0.93 0.002 0);
   --sidebar-primary: oklch(0.65 0.11 180);
   --sidebar-primary-foreground: oklch(0.12 0.002 0);
-  --sidebar-accent: oklch(0.16 0.002 0);
+  --sidebar-accent: oklch(0.21 0.002 0);
   --sidebar-accent-foreground: oklch(0.93 0.002 0);
-  --sidebar-border: oklch(0.20 0.002 0);
+  --sidebar-border: oklch(0.21 0.002 0);
   --sidebar-ring: oklch(0.65 0.11 180);
   
-  /* WhatsApp Bubble Colors (Dark Mode) */
-  --chat-sent-bg: oklch(0.30 0.04 145); /* Premium matte forest WhatsApp green `#005041` */
-  --chat-sent-fg: oklch(0.96 0.002 0);
-  --chat-received-bg: oklch(0.19 0.002 0); /* Matte charcoal gray bubble `#1d1d20` */
+  /* ChatGPT Premium Message Bubble Colors */
+  --chat-sent-bg: oklch(0.28 0.002 0); /* ChatGPT user message pill `#2f2f2f` */
+  --chat-sent-fg: oklch(0.95 0.002 0);
+  --chat-received-bg: oklch(0.24 0.002 0); /* ChatGPT response message bg `#262626` */
   --chat-received-fg: oklch(0.93 0.002 0);
 
   --shadow-x: 0px;
