@@ -3,7 +3,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon, Sticker, Keyboard } from "lucide-react";
+import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon, Sticker, Keyboard, Trash2, Check } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ChatMessage } from "./chat-message";
 import { cn } from "@/lib/utils";
@@ -175,6 +175,7 @@ export function ChatConversationView({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const shouldCancelVoiceRef = useRef(false);
 
   const startRecording = useCallback(async () => {
     try {
@@ -184,9 +185,14 @@ export function ChatConversationView({
         : "audio/ogg;codecs=opus";
       const mr = new MediaRecorder(stream, { mimeType });
       chunksRef.current = [];
+      shouldCancelVoiceRef.current = false;
       mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       mr.onstop = () => {
         stream.getTracks().forEach(t => t.stop());
+        if (shouldCancelVoiceRef.current) {
+          shouldCancelVoiceRef.current = false;
+          return;
+        }
         const blob = new Blob(chunksRef.current, { type: mimeType });
         const reader = new FileReader();
         reader.onload = () => {
@@ -207,6 +213,14 @@ export function ChatConversationView({
   }, [onVoiceSend, replyingTo]);
 
   const stopRecording = useCallback(() => {
+    mediaRecorderRef.current?.stop();
+    mediaRecorderRef.current = null;
+    setIsRecording(false);
+    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+  }, []);
+
+  const cancelRecording = useCallback(() => {
+    shouldCancelVoiceRef.current = true;
     mediaRecorderRef.current?.stop();
     mediaRecorderRef.current = null;
     setIsRecording(false);
@@ -535,12 +549,36 @@ export function ChatConversationView({
               {/* Text Input + Image Preview */}
               <div className="flex-1 flex flex-col justify-center min-w-0">
                 {isRecording ? (
-                  <div className="flex items-center px-2 flex-1">
-                    <span className="inline-block size-2 rounded-full bg-red-500 animate-pulse mr-2.5 shrink-0" />
-                    <span className="text-sm text-muted-foreground flex-1">Recording…</span>
-                    <span className="text-sm tabular-nums text-red-500 font-medium mr-2">
+                  <div className="flex items-center px-1 flex-1">
+                    {/* Cancel Recording (Trash) */}
+                    <button
+                      type="button"
+                      onClick={cancelRecording}
+                      onMouseDown={(e) => e.preventDefault()}
+                      className="p-1 hover:bg-destructive/10 text-destructive rounded-full mr-2 transition-colors shrink-0"
+                      title="Cancel recording"
+                    >
+                      <Trash2 className="size-4.5" />
+                    </button>
+
+                    {/* Recording pulse and info */}
+                    <span className="inline-block size-2 rounded-full bg-red-500 animate-pulse mr-2 shrink-0" />
+                    <span className="text-xs font-semibold text-red-500 uppercase tracking-wider mr-2 shrink-0 animate-pulse">Rec</span>
+                    <span className="text-[13px] text-muted-foreground flex-1 truncate">Recording voice note…</span>
+                    <span className="text-sm tabular-nums text-red-500 font-bold mr-2 shrink-0">
                       {`${Math.floor(recordingMs / 60000)}:${String(Math.floor((recordingMs % 60000) / 1000)).padStart(2, "0")}`}
                     </span>
+
+                    {/* Confirm and Stop/Send (Check) */}
+                    <button
+                      type="button"
+                      onClick={stopRecording}
+                      onMouseDown={(e) => e.preventDefault()}
+                      className="p-1 hover:bg-emerald-500/10 text-emerald-500 rounded-full ml-1 transition-colors shrink-0"
+                      title="Send recording"
+                    >
+                      <Check className="size-4.5" />
+                    </button>
                   </div>
                 ) : (
                   <>
