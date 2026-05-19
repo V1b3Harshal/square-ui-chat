@@ -15,11 +15,14 @@ export async function POST(req: Request) {
     // ── DISCONNECT ──
     if (type === "disconnect") {
       const active = await redis.get("ghost:active");
-      if (parseRedisJson(active)?.sessionId === sessionId) {
-        await redis.del("ghost:active");
-        await redis.del(`ghost:replies:${sessionId}`);
-        await redis.del(`ghost:timer:${sessionId}`);
-        await tgMsg(BOT_TOKEN, CHAT_ID, `👋 *${userName || "User"}* left.`, true);
+      const activeSession = parseRedisJson(active);
+      if (activeSession?.sessionId === sessionId) {
+        const deleted = await redis.del("ghost:active");
+        if (deleted > 0) {
+          await redis.del(`ghost:replies:${sessionId}`);
+          await redis.del(`ghost:timer:${sessionId}`);
+          await tgMsg(BOT_TOKEN, CHAT_ID, `👋 *${userName || activeSession.userName || "User"}* left.`, true);
+        }
       }
       return new Response("OK");
     }
