@@ -109,7 +109,16 @@ export function ChatMain({
             const ids = new Set(next.map(m => m.id));
             for (const ev of events) {
               if (ev.type === "reaction") {
-                next = next.map(msg => msg.id === ev.targetId ? { ...msg, aiReaction: ev.emoji } : msg);
+                next = next.map(msg => {
+                  if (msg.id === ev.targetId) {
+                    if (ev.isBot) {
+                      return { ...msg, reaction: ev.emoji };
+                    } else {
+                      return { ...msg, aiReaction: ev.emoji };
+                    }
+                  }
+                  return msg;
+                });
               } else if (ev.type === "delete") {
                 next = next.filter(msg => msg.id !== ev.targetId);
               } else if (ev.type === "timer") {

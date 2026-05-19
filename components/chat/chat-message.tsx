@@ -336,7 +336,8 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
           </button>
         )}
 
-        <div className={cn("rounded-2xl px-3.5 py-2 relative",
+        <div className={cn("rounded-2xl px-3.5 pt-2 relative transition-all duration-200",
+          (message.reaction || message.aiReaction) ? "pb-6" : "pb-2",
           message.isSticker || isSingleEmo || (isDoubleEmo && !mixFailed)
             ? "bg-transparent p-0 shadow-none border-0" 
             : isUser 
@@ -487,17 +488,17 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
               );
             })()
           )}
-          {/* Reaction Overlay Bubble */}
+          {/* Raw Reaction Overlay Inside Message Box */}
           {!message.isSticker && (message.reaction || message.aiReaction) && (
             <div
               className={cn(
-                "absolute bottom-[-10px] z-30 flex items-center gap-1 select-none animate-in zoom-in-75 duration-150",
-                isUser ? "left-[8px]" : "right-[8px]"
+                "absolute bottom-[4px] z-30 flex items-center gap-1 select-none animate-in zoom-in-75 duration-150 leading-none",
+                isUser ? "left-[10px]" : "right-[10px]"
               )}
             >
               {message.reaction && (
                 <span
-                  className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-primary/15 dark:bg-primary/20 border border-primary/35 shadow-sm text-[11px] leading-none"
+                  className="text-[13px] drop-shadow-[0_0.5px_0.5px_rgba(0,0,0,0.15)] filter"
                   title="Your reaction"
                 >
                   {message.reaction}
@@ -505,7 +506,7 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
               )}
               {message.aiReaction && (
                 <span
-                  className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-muted dark:bg-[#2c3d4e] border border-border/70 dark:border-input/40 shadow-sm text-[11px] leading-none"
+                  className="text-[11px] opacity-85 filter drop-shadow-[0_0.5px_0.5px_rgba(0,0,0,0.1)]"
                   title="Hprime reaction"
                 >
                   {message.aiReaction}

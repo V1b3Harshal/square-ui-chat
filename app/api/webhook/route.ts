@@ -82,15 +82,16 @@ export async function POST(req: Request) {
 
     // ── REACTION ──
     if (update.message_reaction) {
-      const { message_id, new_reaction } = update.message_reaction;
+      const { message_id, new_reaction, user } = update.message_reaction;
       const emoji = new_reaction?.[0]?.emoji ?? null;
+      const isBot = user?.is_bot ?? false;
       const active = await redis.get("ghost:active");
       const sessionId = parseRedisJson(active)?.sessionId;
       if (sessionId) {
         const mapStr = await redis.get(`ghost:tgmap:${sessionId}:${message_id}`);
         if (mapStr) {
           const map = typeof mapStr === "string" ? JSON.parse(mapStr) : mapStr;
-          await pushReply(sessionId, { type: "reaction", targetId: map.webId, emoji });
+          await pushReply(sessionId, { type: "reaction", targetId: map.webId, emoji, isBot });
         }
       }
       return new Response("OK");
