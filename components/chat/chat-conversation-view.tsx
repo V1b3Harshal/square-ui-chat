@@ -555,9 +555,10 @@ export function ChatConversationView({
               )}
 
               {/* Text Input + Image Preview */}
-              <div className="flex-1 flex flex-col justify-center min-w-0">
-                {isRecording ? (
-                  <div className="flex items-center px-1 flex-1">
+              <div className="flex-1 flex flex-col justify-center min-w-0 relative">
+                {/* Voice recording console overlay */}
+                {isRecording && (
+                  <div className="flex items-center px-1 flex-1 animate-in fade-in duration-200">
                     {/* Cancel Recording (Trash) */}
                     <button
                       type="button"
@@ -576,83 +577,73 @@ export function ChatConversationView({
                     <span className="text-sm tabular-nums text-red-500 font-bold mr-2 shrink-0">
                       {`${Math.floor(recordingMs / 60000)}:${String(Math.floor((recordingMs % 60000) / 1000)).padStart(2, "0")}`}
                     </span>
-
-                    {/* Confirm and Stop/Send (Check) */}
-                    <button
-                      type="button"
-                      onClick={stopRecording}
-                      onMouseDown={(e) => e.preventDefault()}
-                      className="p-1 hover:bg-emerald-500/10 text-emerald-500 rounded-full ml-1 transition-colors shrink-0"
-                      title="Send recording"
-                    >
-                      <Check className="size-4.5" />
-                    </button>
                   </div>
-                ) : (
-                  <>
-                    {imageUrl && (
-                      <div className="px-2 pt-2 pb-1 relative">
-                        <div className="relative inline-block">
-                          <img src={imageUrl} alt="upload preview" className="h-14 rounded-md border border-border" />
-                          <button
-                            onClick={() => {
-                              if (onImageChange) onImageChange(null);
-                              setTimeout(() => textareaRef.current?.focus(), 50);
-                            }}
-                            onMouseDown={(e) => e.preventDefault()}
-                            className="absolute -top-1.5 -right-1.5 bg-destructive text-white rounded-full p-0.5 shadow-md"
-                          >
-                            <XIcon className="size-3" />
-                          </button>
-                        </div>
+                )}
+
+                {/* Main Text Input & Image Preview (Retained in DOM via opacity/positioning during recording to prevent keyboard blurs!) */}
+                <div className={cn("flex flex-col w-full transition-opacity duration-200", isRecording && "opacity-0 absolute pointer-events-none -z-50 h-0 overflow-hidden")}>
+                  {imageUrl && (
+                    <div className="px-2 pt-2 pb-1 relative">
+                      <div className="relative inline-block">
+                        <img src={imageUrl} alt="upload preview" className="h-14 rounded-md border border-border" />
+                        <button
+                          onClick={() => {
+                            if (onImageChange) onImageChange(null);
+                            setTimeout(() => textareaRef.current?.focus(), 50);
+                          }}
+                          onMouseDown={(e) => e.preventDefault()}
+                          className="absolute -top-1.5 -right-1.5 bg-destructive text-white rounded-full p-0.5 shadow-md"
+                        >
+                          <XIcon className="size-3" />
+                        </button>
                       </div>
-                    )}
-                    <Textarea
-                      ref={textareaRef}
-                      placeholder="Type a message"
-                      value={message}
-                      onFocus={() => {
-                        setShowStickerMenu(false);
-                      }}
-                      onChange={(e) => {
-                        onMessageChange(e.target.value);
-                        if (showStickerMenu) setShowStickerMenu(false);
-                        e.target.style.height = "auto";
-                        e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
-                      }}
-                      className="min-h-[36px] max-h-[120px] resize-none border-0 bg-transparent px-2.5 py-1.5 text-[15px] placeholder:text-muted-foreground/45 focus-visible:ring-0 focus-visible:ring-offset-0 focus:outline-none focus:ring-0 w-full overflow-y-auto no-scrollbar"
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          handleSend();
-                        }
-                      }}
-                      onPaste={(e) => {
-                        const items = e.clipboardData?.items;
-                        if (items) {
-                          for (let i = 0; i < items.length; i++) {
-                            if (items[i].type.indexOf("image") !== -1) {
-                              const file = items[i].getAsFile();
-                              if (file) {
-                                e.preventDefault();
-                                const reader = new FileReader();
-                                reader.onload = (event) => {
-                                  if (event.target?.result && typeof event.target.result === "string") {
-                                    if (onSendSticker) {
-                                      onSendSticker("emoji_kitchen", event.target.result, replyingTo || undefined);
-                                    }
+                    </div>
+                  )}
+                  <Textarea
+                    ref={textareaRef}
+                    placeholder="Type a message"
+                    value={message}
+                    onFocus={() => {
+                      setShowStickerMenu(false);
+                    }}
+                    onChange={(e) => {
+                      onMessageChange(e.target.value);
+                      if (showStickerMenu) setShowStickerMenu(false);
+                      e.target.style.height = "auto";
+                      e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
+                    }}
+                    className="min-h-[36px] max-h-[120px] resize-none border-0 bg-transparent px-2.5 py-1.5 text-[15px] placeholder:text-muted-foreground/45 focus-visible:ring-0 focus-visible:ring-offset-0 focus:outline-none focus:ring-0 w-full overflow-y-auto no-scrollbar"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSend();
+                      }
+                    }}
+                    onPaste={(e) => {
+                      const items = e.clipboardData?.items;
+                      if (items) {
+                        for (let i = 0; i < items.length; i++) {
+                          if (items[i].type.indexOf("image") !== -1) {
+                            const file = items[i].getAsFile();
+                            if (file) {
+                              e.preventDefault();
+                              const reader = new FileReader();
+                              reader.onload = (event) => {
+                                if (event.target?.result && typeof event.target.result === "string") {
+                                  if (onSendSticker) {
+                                    onSendSticker("emoji_kitchen", event.target.result, replyingTo || undefined);
                                   }
-                                };
-                                reader.readAsDataURL(file);
-                              }
+                                }
+                              };
+                              reader.readAsDataURL(file);
                             }
                           }
                         }
-                      }}
-                      style={{ height: "36px" }}
-                    />
-                  </>
-                )}
+                      }
+                    }}
+                    style={{ height: "36px" }}
+                  />
+                </div>
               </div>
 
               {/* Attachment Button (Paperclip) */}
