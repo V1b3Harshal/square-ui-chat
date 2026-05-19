@@ -619,6 +619,7 @@ export function ChatConversationView({
                     <div className="absolute bottom-14 right-0 bg-card border border-border rounded-2xl shadow-xl p-1.5 flex flex-col gap-0.5 z-50 min-w-[130px]">
                       <button
                         onClick={handleCameraCapture}
+                        onMouseDown={(e) => e.preventDefault()}
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent text-sm text-left transition-colors w-full"
                       >
                         <span className="text-base">📷</span>
@@ -626,6 +627,7 @@ export function ChatConversationView({
                       </button>
                       <button
                         onClick={() => { setShowAttachMenu(false); fileInputRef.current?.click(); }}
+                        onMouseDown={(e) => e.preventDefault()}
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent text-sm text-left transition-colors w-full"
                       >
                         <span className="text-base">🖼️</span>
@@ -639,6 +641,7 @@ export function ChatConversationView({
                       setShowAttachMenu(p => !p);
                       setShowStickerMenu(false);
                     }}
+                    onMouseDown={(e) => e.preventDefault()}
                     className={cn(
                       "p-2 hover:bg-muted/80 rounded-full text-muted-foreground transition-colors",
                       showAttachMenu && "text-primary bg-primary/10"
@@ -670,6 +673,7 @@ export function ChatConversationView({
                   variant="ghost"
                   size="icon"
                   onClick={isRecording ? stopRecording : startRecording}
+                  onMouseDown={(e) => e.preventDefault()}
                   className={cn(
                     "size-11 rounded-full shadow-md transition-all flex items-center justify-center shrink-0",
                     isRecording
