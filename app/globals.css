@@ -237,3 +237,9 @@
 .animate-emoji-interact {
   animation: emoji-interact 0.8s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
 }
+
+@media (max-height: 640px) {
+  .hide-on-short-viewport {
+    display: none !important;
+  }
+}

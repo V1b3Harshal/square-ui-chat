@@ -100,7 +100,7 @@ export function ChatWelcomeScreen({
         </div>
       </div>
 
-      <div className="absolute bottom-6 text-center">
+      <div className="absolute bottom-6 text-center hide-on-short-viewport">
         <p className="text-sm text-muted-foreground">
           Hprime AI can make mistakes. Check important info.
         </p>
