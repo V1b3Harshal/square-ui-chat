@@ -256,7 +256,12 @@ export function ChatConversationView({
     // Reset input so same file can be re-selected
     e.target.value = "";
     const reader = new FileReader();
-    reader.onload = (ev) => { if (onImageChange) onImageChange(ev.target?.result as string); };
+    reader.onload = (ev) => {
+      if (onImageChange) onImageChange(ev.target?.result as string);
+      setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 50);
+    };
     reader.readAsDataURL(file);
   };
 
@@ -279,6 +284,9 @@ export function ChatConversationView({
       stream.getTracks().forEach(t => t.stop());
       const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
       if (onImageChange) onImageChange(dataUrl);
+      setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 50);
     } catch {
       alert("Camera access denied or unavailable.");
     }
@@ -587,7 +595,11 @@ export function ChatConversationView({
                         <div className="relative inline-block">
                           <img src={imageUrl} alt="upload preview" className="h-14 rounded-md border border-border" />
                           <button
-                            onClick={() => onImageChange && onImageChange(null)}
+                            onClick={() => {
+                              if (onImageChange) onImageChange(null);
+                              setTimeout(() => textareaRef.current?.focus(), 50);
+                            }}
+                            onMouseDown={(e) => e.preventDefault()}
                             className="absolute -top-1.5 -right-1.5 bg-destructive text-white rounded-full p-0.5 shadow-md"
                           >
                             <XIcon className="size-3" />
