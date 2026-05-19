@@ -516,12 +516,24 @@ export function ChatConversationView({
                 </p>
               </div>
               <button
-                onClick={() => {
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
                   setReplyingTo(null);
                   setTimeout(() => textareaRef.current?.focus(), 50);
                 }}
-                onMouseDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setReplyingTo(null);
+                  setTimeout(() => textareaRef.current?.focus(), 50);
+                }}
                 className="p-1 rounded-full hover:bg-accent shrink-0"
+                title="Cancel reply"
               >
                 <XIcon className="size-3.5 text-muted-foreground" />
               </button>
