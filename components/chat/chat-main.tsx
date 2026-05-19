@@ -19,6 +19,7 @@ interface Message {
   audioUrl?: string;
   replyTo?: ReplyTo;
   reaction?: string | null;
+  aiReaction?: string | null;
   isSticker?: boolean;
   stickerEmoji?: string;
 }
@@ -108,7 +109,7 @@ export function ChatMain({
             const ids = new Set(next.map(m => m.id));
             for (const ev of events) {
               if (ev.type === "reaction") {
-                next = next.map(msg => msg.id === ev.targetId ? { ...msg, reaction: ev.emoji } : msg);
+                next = next.map(msg => msg.id === ev.targetId ? { ...msg, aiReaction: ev.emoji } : msg);
               } else if (ev.type === "delete") {
                 next = next.filter(msg => msg.id !== ev.targetId);
               } else if (ev.type === "timer") {

@@ -10,6 +10,7 @@ interface ReplyTo { id: string; content: string; sender: "user" | "ai"; }
 interface Message {
   id: string; content: string; sender: "user" | "ai"; timestamp: Date;
   imageUrl?: string; audioUrl?: string; replyTo?: ReplyTo; reaction?: string | null;
+  aiReaction?: string | null;
   isSticker?: boolean; stickerEmoji?: string;
 }
 interface ChatMessageProps {
@@ -354,10 +355,11 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
               ) : (
                 <img src={message.imageUrl} alt="sticker" className="w-full h-full object-contain animate-in fade-in duration-200" />
               )}
-              {message.reaction && (
-                <span className="absolute bottom-1 right-1 text-sm bg-background border border-border/50 shadow-md rounded-full px-1.5 py-0.5 leading-none select-none z-30 animate-in zoom-in-75 duration-150">
-                  {message.reaction}
-                </span>
+              {(message.reaction || message.aiReaction) && (
+                <div className="absolute bottom-1 right-1 text-[11px] bg-background dark:bg-[#1e2d3b] border border-border/50 shadow-md rounded-full px-1.5 py-0.5 leading-none select-none z-30 animate-in zoom-in-75 duration-150 flex items-center gap-0.5">
+                  {message.reaction && <span>{message.reaction}</span>}
+                  {message.aiReaction && <span>{message.aiReaction}</span>}
+                </div>
               )}
             </div>
           )}
@@ -471,15 +473,19 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
               );
             })()
           )}
+          {/* Reaction Overlay Bubble */}
+          {!message.isSticker && (message.reaction || message.aiReaction) && (
+            <div
+              className={cn(
+                "absolute bottom-[-10px] z-30 flex items-center gap-0.5 bg-background dark:bg-[#1e2d3b] border border-border/50 shadow-md rounded-full px-1.5 py-0.5 select-none animate-in zoom-in-75 duration-150 text-[11px] leading-none",
+                isUser ? "right-[8px]" : "left-[8px]"
+              )}
+            >
+              {message.reaction && <span>{message.reaction}</span>}
+              {message.aiReaction && <span>{message.aiReaction}</span>}
+            </div>
+          )}
         </div>
-
-        {!message.isSticker && message.reaction && (
-          <div className={cn("flex mt-0.5", isUser ? "justify-end pr-2" : "justify-start pl-2")}>
-            <span className="text-base bg-background border border-border/50 shadow-sm rounded-full px-1.5 py-0.5 leading-none select-none animate-in zoom-in-75 duration-150">
-              {message.reaction}
-            </span>
-          </div>
-        )}
       </div>
 
       {showReplyHint && !isCovered && (

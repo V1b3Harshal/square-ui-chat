@@ -23,6 +23,7 @@ interface Message {
   audioUrl?: string;
   replyTo?: ReplyTo;
   reaction?: string | null;
+  aiReaction?: string | null;
   isSticker?: boolean;
   stickerEmoji?: string;
 }
