@@ -356,9 +356,23 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                 <img src={message.imageUrl} alt="sticker" className="w-full h-full object-contain animate-in fade-in duration-200" />
               )}
               {(message.reaction || message.aiReaction) && (
-                <div className="absolute bottom-1 right-1 text-[11px] bg-background dark:bg-[#1e2d3b] border border-border/50 shadow-md rounded-full px-1.5 py-0.5 leading-none select-none z-30 animate-in zoom-in-75 duration-150 flex items-center gap-0.5">
-                  {message.reaction && <span>{message.reaction}</span>}
-                  {message.aiReaction && <span>{message.aiReaction}</span>}
+                <div className="absolute bottom-1 right-1 z-30 flex items-center gap-1 select-none animate-in zoom-in-75 duration-150">
+                  {message.reaction && (
+                    <span
+                      className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-primary/15 dark:bg-primary/20 border border-primary/35 shadow-sm text-[11px] leading-none"
+                      title="Your reaction"
+                    >
+                      {message.reaction}
+                    </span>
+                  )}
+                  {message.aiReaction && (
+                    <span
+                      className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-muted dark:bg-[#2c3d4e] border border-border/70 dark:border-input/40 shadow-sm text-[11px] leading-none"
+                      title="Hprime reaction"
+                    >
+                      {message.aiReaction}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -477,12 +491,26 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
           {!message.isSticker && (message.reaction || message.aiReaction) && (
             <div
               className={cn(
-                "absolute bottom-[-10px] z-30 flex items-center gap-0.5 bg-background dark:bg-[#1e2d3b] border border-border/50 shadow-md rounded-full px-1.5 py-0.5 select-none animate-in zoom-in-75 duration-150 text-[11px] leading-none",
-                isUser ? "right-[8px]" : "left-[8px]"
+                "absolute bottom-[-10px] z-30 flex items-center gap-1 select-none animate-in zoom-in-75 duration-150",
+                isUser ? "left-[8px]" : "right-[8px]"
               )}
             >
-              {message.reaction && <span>{message.reaction}</span>}
-              {message.aiReaction && <span>{message.aiReaction}</span>}
+              {message.reaction && (
+                <span
+                  className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-primary/15 dark:bg-primary/20 border border-primary/35 shadow-sm text-[11px] leading-none"
+                  title="Your reaction"
+                >
+                  {message.reaction}
+                </span>
+              )}
+              {message.aiReaction && (
+                <span
+                  className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-muted dark:bg-[#2c3d4e] border border-border/70 dark:border-input/40 shadow-sm text-[11px] leading-none"
+                  title="Hprime reaction"
+                >
+                  {message.aiReaction}
+                </span>
+              )}
             </div>
           )}
         </div>
