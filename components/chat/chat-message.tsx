@@ -328,8 +328,8 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
         {message.replyTo && (
           <button onClick={() => onScrollToMessage?.(message.replyTo!.id)}
             className={cn("text-left text-xs px-3 py-1.5 rounded-lg border-l-2 transition-colors",
-              isUser ? "bg-primary/20 border-primary-foreground/40 text-primary-foreground/70"
-                     : "bg-muted border-primary/40 text-muted-foreground"
+              isUser ? "bg-chat-sent-fg/10 border-chat-sent-fg/30 text-chat-sent-fg/80"
+                     : "bg-chat-received-fg/10 border-chat-received-fg/30 text-chat-received-fg/80"
             )}>
             <span className="font-semibold block text-[11px]">{message.replyTo.sender === "user" ? "You" : "Hprime"}</span>
             <span className="line-clamp-1">{message.replyTo.content || "[Media]"}</span>
@@ -479,7 +479,11 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                   {shouldTruncate && (
                     <button
                       onClick={() => setExpanded(!expanded)}
-                      className="text-xs font-semibold text-primary/80 dark:text-primary/95 hover:text-primary hover:underline w-fit self-start mt-1 transition-colors"
+                      className={cn("text-xs font-semibold hover:underline w-fit self-start mt-1 transition-colors",
+                        isUser 
+                          ? "text-chat-sent-fg/80 hover:text-chat-sent-fg" 
+                          : "text-chat-received-fg/80 hover:text-chat-received-fg"
+                      )}
                     >
                       {expanded ? "Read Less" : "Read More"}
                     </button>
