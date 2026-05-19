@@ -1,8 +1,7 @@
-import { Redis } from "@upstash/redis";
+import { redis, parseRedisJson } from "@/lib/redis";
 
 export const runtime = "edge";
 
-const redis = Redis.fromEnv();
 const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
 
 export async function POST(req: Request) {
@@ -29,7 +28,7 @@ export async function POST(req: Request) {
       await answerCb(botToken, queryId);
 
       const active = await redis.get("ghost:active");
-      const sessionId = (active as any)?.sessionId;
+      const sessionId = parseRedisJson(active)?.sessionId;
 
       if (data === "cmd_kick") {
         if (sessionId) {
@@ -70,7 +69,7 @@ export async function POST(req: Request) {
       const { message_id, new_reaction } = update.message_reaction;
       const emoji = new_reaction?.[0]?.emoji ?? null;
       const active = await redis.get("ghost:active");
-      const sessionId = (active as any)?.sessionId;
+      const sessionId = parseRedisJson(active)?.sessionId;
       if (sessionId) {
         const mapStr = await redis.get(`ghost:tgmap:${sessionId}:${message_id}`);
         if (mapStr) {
@@ -87,10 +86,12 @@ export async function POST(req: Request) {
     const tgMsgId = update.message.message_id;
     const chatId = update.message.chat.id;
 
+    console.log(`[webhook] Received Telegram text: "${text}"`);
+
     // Commands
     if (text === "/kick" || text === "/end") {
       const active = await redis.get("ghost:active");
-      const sessionId = (active as any)?.sessionId;
+      const sessionId = parseRedisJson(active)?.sessionId;
       if (sessionId) {
         await redis.set(`ghost:kill:${sessionId}`, "1", { ex: 30 });
         await redis.del("ghost:active");
@@ -109,9 +110,9 @@ export async function POST(req: Request) {
         await sendMsg(botToken, chatId, "⚪ No active session.");
         return new Response("OK");
       }
-      const s = active as any;
+      const s = parseRedisJson(active);
       await sendWithButtons(botToken, chatId,
-        `👤 *${s.userName}* is here`,
+        `👤 *${s?.userName}* is here`,
         [
           [
             { text: "⏱ 5m", callback_data: "cmd_timer_5" },
@@ -127,7 +128,7 @@ export async function POST(req: Request) {
 
     if (text?.startsWith("/timer ")) {
       const active = await redis.get("ghost:active");
-      const sessionId = (active as any)?.sessionId;
+      const sessionId = parseRedisJson(active)?.sessionId;
       if (!sessionId) return new Response("OK");
       const arg = text.replace("/timer ", "").trim().toLowerCase();
       if (arg === "off") {
@@ -148,7 +149,7 @@ export async function POST(req: Request) {
 
     if (text === "/del") {
       const active = await redis.get("ghost:active");
-      const sessionId = (active as any)?.sessionId;
+      const sessionId = parseRedisJson(active)?.sessionId;
       if (!sessionId || !update.message.reply_to_message) {
         await sendMsg(botToken, chatId, "❌ Reply to a message with /del");
         return new Response("OK");
@@ -165,8 +166,12 @@ export async function POST(req: Request) {
 
     // ── Normal admin message → forward to user ──
     const active = await redis.get("ghost:active");
-    const sessionId = (active as any)?.sessionId;
-    if (!sessionId) return new Response("OK");
+    const sessionId = parseRedisJson(active)?.sessionId;
+    if (!sessionId) {
+      console.log("[webhook] No active session — dropping message");
+      return new Response("OK");
+    }
+    console.log(`[webhook] Forwarding admin message to session ${sessionId}`);
 
     const { voice, audio } = update.message;
     let imageUrl = null;
@@ -230,6 +235,7 @@ async function pushReply(sessionId: string, data: object) {
   const payload = JSON.stringify({ id: crypto.randomUUID(), timestamp: Date.now(), ...data });
   await redis.rpush(`ghost:replies:${sessionId}`, payload);
   await redis.expire(`ghost:replies:${sessionId}`, 600);
+  console.log(`[webhook] Pushed reply to ghost:replies:${sessionId}`);
 }
 
 async function answerCb(token: string, queryId: string) {

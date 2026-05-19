@@ -1,8 +1,6 @@
-import { Redis } from "@upstash/redis";
+import { redis, parseRedisJson } from "@/lib/redis";
 
 export const runtime = "edge";
-
-const redis = Redis.fromEnv();
 
 export async function GET(req: Request) {
   try {
@@ -10,17 +8,10 @@ export async function GET(req: Request) {
     const sessionId = url.searchParams.get("sessionId");
     if (!sessionId) return new Response("Missing sessionId", { status: 400 });
 
-    // Refresh heartbeat
-    await redis.set(`ghost:heartbeat:${sessionId}`, "1", { ex: 30 });
-
     // Check active session
     const active = await redis.get("ghost:active");
-    const activeId = (active as any)?.sessionId;
-
-    // Refresh TTL while user is active (prevents 10-min expiry killing live sessions)
-    if (activeId === sessionId && active) {
-      await redis.set("ghost:active", JSON.stringify(active), { ex: 7200 }); // 2 hours rolling
-    }
+    const activeObj = parseRedisJson(active);
+    const activeId = activeObj?.sessionId;
 
     // Check kill flag (either kicked or replaced by new user)
     const killReason = await redis.get(`ghost:kill:${sessionId}`);
@@ -45,7 +36,10 @@ export async function GET(req: Request) {
 
     // Active session — collect replies
     const msgs = await redis.lrange(`ghost:replies:${sessionId}`, 0, -1);
-    if (msgs.length > 0) await redis.del(`ghost:replies:${sessionId}`);
+    if (msgs.length > 0) {
+      console.log(`[ghost-poll] ${msgs.length} message(s) for ${sessionId}`);
+      await redis.del(`ghost:replies:${sessionId}`);
+    }
 
     // Timer info
     const timerStr = await redis.get(`ghost:timer:${sessionId}`);

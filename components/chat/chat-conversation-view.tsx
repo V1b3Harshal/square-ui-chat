@@ -3,7 +3,8 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon } from "lucide-react";
+import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { ChatMessage } from "./chat-message";
 
 interface ReplyTo {
@@ -234,7 +235,15 @@ export function ChatConversationView({
             ⏱ {formatTime(timeLeft)}
           </div>
         )}
-        <div className="flex-1 flex justify-end gap-2">
+        <div className="flex-1 flex justify-end items-center gap-1">
+          <div className="hidden md:flex items-center gap-1 mr-1">
+            <Button variant="ghost" size="icon-sm" asChild>
+              <a href="https://github.com" target="_blank" rel="noreferrer">
+                <Github className="size-4" />
+              </a>
+            </Button>
+            <ThemeToggle />
+          </div>
           <Button
             variant="ghost"
             size="icon"

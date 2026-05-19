@@ -1,8 +1,6 @@
-import { Redis } from "@upstash/redis";
+import { redis, parseRedisJson } from "@/lib/redis";
 
 export const runtime = "edge";
-
-const redis = Redis.fromEnv();
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "";
 
@@ -32,8 +30,8 @@ export async function POST(req: Request) {
 
     // Kill any existing active session — latest user wins
     const existing = await redis.get("ghost:active");
-    if (existing) {
-      const old = (existing as any);
+    const old = parseRedisJson(existing);
+    if (old) {
       const oldId = old?.sessionId;
       const oldName = old?.userName || "Someone";
       const oldAge = old?.createdAt ? Math.round((Date.now() - old.createdAt) / 1000) : null;
@@ -63,7 +61,7 @@ export async function POST(req: Request) {
     // Create new session
     const sessionId = crypto.randomUUID();
     const sessionData = { sessionId, userName, createdAt: Date.now() };
-    await redis.set("ghost:active", JSON.stringify(sessionData), { ex: 600 });
+    await redis.set("ghost:active", JSON.stringify(sessionData), { ex: 7200 });
 
     // Notify admin with control panel
     if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
@@ -79,6 +77,7 @@ export async function POST(req: Request) {
       });
     }
 
+    console.log(`[activate] Session ${sessionId} created for ${userName}`);
     return Response.json({ sessionId, status: "active" });
   } catch (err) {
     console.error("Activate error:", err);

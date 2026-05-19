@@ -1,8 +1,6 @@
-import { Redis } from "@upstash/redis";
+import { redis, parseRedisJson } from "@/lib/redis";
 
 export const runtime = "edge";
-
-const redis = Redis.fromEnv();
 
 export async function POST(req: Request) {
   try {
@@ -17,7 +15,7 @@ export async function POST(req: Request) {
     // ── DISCONNECT ──
     if (type === "disconnect") {
       const active = await redis.get("ghost:active");
-      if ((active as any)?.sessionId === sessionId) {
+      if (parseRedisJson(active)?.sessionId === sessionId) {
         await redis.del("ghost:active");
         await redis.del(`ghost:replies:${sessionId}`);
         await redis.del(`ghost:timer:${sessionId}`);
@@ -28,7 +26,7 @@ export async function POST(req: Request) {
 
     // ── REACTION ──
     if (type === "reaction") {
-      const tgMsgId = await redis.get(`ghost:webmap:${sessionId}:${targetId}`);
+      const tgMsgId = await redis.get<string>(`ghost:webmap:${sessionId}:${targetId}`);
       if (tgMsgId) {
         await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/setMessageReaction`, {
           method: "POST",
@@ -46,7 +44,7 @@ export async function POST(req: Request) {
     // ── VOICE ──
     if (type === "voice") {
       const active = await redis.get("ghost:active");
-      if ((active as any)?.sessionId !== sessionId) return Response.json({ success: false });
+      if (parseRedisJson(active)?.sessionId !== sessionId) return Response.json({ success: false });
 
       if (!audioBase64) return Response.json({ success: false });
 
@@ -81,7 +79,7 @@ export async function POST(req: Request) {
     // ── MESSAGE ──
     if (type === "message") {
       const active = await redis.get("ghost:active");
-      const activeId = (active as any)?.sessionId;
+      const activeId = parseRedisJson(active)?.sessionId;
 
       // Only deliver if this session is still active
       if (activeId !== sessionId) {

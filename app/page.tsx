@@ -89,12 +89,6 @@ export default function ChatPage() {
             </div>
           </div>
 
-          <div className="hidden md:flex absolute top-4 right-4 gap-2 z-20">
-            <Button variant="ghost" size="icon-sm">
-              <Github className="size-4" />
-            </Button>
-            <ThemeToggle />
-          </div>
 
           <div className="flex-1 overflow-hidden relative">
             <GridPattern className="pointer-events-none" />

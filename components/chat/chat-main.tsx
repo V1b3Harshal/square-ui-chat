@@ -112,7 +112,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           });
         }
       } catch { /* silent */ }
-    }, 800);
+    }, 3000);
 
     return () => clearInterval(pollInterval);
   }, [isGhostMode, sessionId]);
