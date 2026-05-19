@@ -658,6 +658,7 @@ export function ChatConversationView({
                 <Button
                   size="icon"
                   onClick={handleSend}
+                  onMouseDown={(e) => e.preventDefault()}
                   disabled={!message.trim() && !imageUrl}
                   className="size-11 rounded-full shadow-md bg-primary hover:bg-primary/95 text-primary-foreground transition-all hover:scale-105 active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
                   title="Send message"
