@@ -490,6 +490,11 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
             <button
               onClick={() => onReply(message)}
               onMouseDown={(e) => e.preventDefault()}
+              onTouchStart={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onReply(message);
+              }}
               className="p-1.5 rounded-full hover:bg-accent transition-colors"
               title="Reply"
             >
@@ -504,6 +509,12 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                   setShowExtendedReactions(false);
                 }}
                 onMouseDown={(e) => e.preventDefault()}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setShowReactionMenu(p => !p);
+                  setShowExtendedReactions(false);
+                }}
                 className="p-1.5 rounded-full hover:bg-accent transition-colors"
                 title="React"
               >
@@ -524,6 +535,11 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                           <button 
                             onClick={() => setShowExtendedReactions(false)}
                             onMouseDown={(e) => e.preventDefault()}
+                            onTouchStart={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setShowExtendedReactions(false);
+                            }}
                             className="text-[10px] text-primary hover:underline font-medium"
                           >
                             Back
@@ -539,6 +555,13 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                                 setShowExtendedReactions(false);
                               }}
                               onMouseDown={(e) => e.preventDefault()}
+                              onTouchStart={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onReaction(message.id, message.reaction === emoji ? null : emoji);
+                                setShowReactionMenu(false);
+                                setShowExtendedReactions(false);
+                              }}
                               className="text-lg hover:scale-125 transition-transform p-1 leading-none select-none flex items-center justify-center rounded hover:bg-accent"
                             >
                               {emoji}
@@ -556,6 +579,12 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                               setShowReactionMenu(false);
                             }}
                             onMouseDown={(e) => e.preventDefault()}
+                            onTouchStart={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              onReaction(message.id, message.reaction === emoji ? null : emoji);
+                              setShowReactionMenu(false);
+                            }}
                             className="text-lg hover:scale-125 transition-transform px-1 leading-none select-none"
                           >
                             {emoji}
@@ -564,6 +593,11 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                         <button
                           onClick={() => setShowExtendedReactions(true)}
                           onMouseDown={(e) => e.preventDefault()}
+                          onTouchStart={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setShowExtendedReactions(true);
+                          }}
                           className="text-base hover:scale-125 transition-transform px-1.5 leading-none select-none text-muted-foreground hover:text-foreground font-bold"
                           title="More emojis"
                         >
