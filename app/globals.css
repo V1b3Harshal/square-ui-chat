@@ -100,10 +100,10 @@
   --sidebar-ring: oklch(0.65 0.11 180);
   
   /* WhatsApp Bubble Colors (Dark Mode) */
-  --chat-sent-bg: oklch(0.29 0.002 0); /* Slate sent bubble `#2f2f32` */
-  --chat-sent-fg: oklch(0.95 0.002 0);
-  --chat-received-bg: oklch(0.22 0.002 0); /* Matte charcoal received bubble `#222225` */
-  --chat-received-fg: oklch(0.93 0.002 0);
+  --chat-sent-bg: oklch(0.32 0.05 145); /* #005c4b (WhatsApp forest green) */
+  --chat-sent-fg: oklch(0.95 0.005 240);
+  --chat-received-bg: oklch(0.27 0.012 240); /* #2b3940 (Slate dark gray/blue) */
+  --chat-received-fg: oklch(0.95 0.005 240);
 
   --shadow-x: 0px;
   --shadow-y: 4px;
