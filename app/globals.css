@@ -66,44 +66,44 @@
 }
 
 .dark {
-  --background: oklch(0.24 0.002 0); /* Softer matte charcoal chat background `#1a1a1c` */
-  --foreground: oklch(0.93 0.002 0); /* Soft off-white `#ececec` */
-  --card: oklch(0.15 0.002 0); /* Deep anthracite header/input bar background `#0f0f11` */
-  --card-foreground: oklch(0.93 0.002 0);
-  --popover: oklch(0.15 0.002 0);
-  --popover-foreground: oklch(0.93 0.002 0);
-  --primary: oklch(0.65 0.11 180);
-  --primary-foreground: oklch(0.12 0.002 0);
-  --secondary: oklch(0.15 0.002 0); /* Deep anthracite bottom panel `#0f0f11` */
-  --secondary-foreground: oklch(0.93 0.002 0);
-  --muted: oklch(0.15 0.002 0);
-  --muted-foreground: oklch(0.72 0.002 0); /* Zinc gray labels `#b4b4b4` */
-  --accent: oklch(0.18 0.002 0);
-  --accent-foreground: oklch(0.93 0.002 0);
+  --background: oklch(0.12 0.01 200); /* WhatsApp dark background `#0b141a` */
+  --foreground: oklch(0.95 0.005 200); /* WhatsApp main text `#e9edef` */
+  --card: oklch(0.15 0.01 200); /* WhatsApp dark header background `#111b21` */
+  --card-foreground: oklch(0.95 0.005 200);
+  --popover: oklch(0.15 0.01 200);
+  --popover-foreground: oklch(0.95 0.005 200);
+  --primary: oklch(0.68 0.16 160); /* WhatsApp vibrant active emerald green `#00a884` */
+  --primary-foreground: oklch(0.12 0.01 200);
+  --secondary: oklch(0.22 0.015 200); /* WhatsApp dark received bubble / input bg `#202c33` */
+  --secondary-foreground: oklch(0.95 0.005 200);
+  --muted: oklch(0.15 0.01 200);
+  --muted-foreground: oklch(0.65 0.01 200); /* WhatsApp secondary text `#8696a0` */
+  --accent: oklch(0.22 0.015 200);
+  --accent-foreground: oklch(0.95 0.005 200);
   --destructive: oklch(0.60 0.18 29);
-  --destructive-foreground: oklch(0.93 0.002 0);
-  --border: oklch(0.26 0.002 0); /* Subtle outline separation `#2a2a2d` */
-  --input: oklch(0.26 0.002 0);
-  --ring: oklch(0.65 0.11 180);
+  --destructive-foreground: oklch(0.95 0.005 200);
+  --border: oklch(0.22 0.015 200); /* WhatsApp subtle dark border `#222d34` */
+  --input: oklch(0.22 0.015 200);
+  --ring: oklch(0.68 0.16 160);
   --chart-1: oklch(0.7610 0.2015 149.7403);
   --chart-2: oklch(0.6509 0.1283 170.4258);
   --chart-3: oklch(0.5762 0.0995 182.3964);
   --chart-4: oklch(0.7356 0.1370 232.8053);
   --chart-5: oklch(0.4335 0.0754 182.2315);
-  --sidebar: oklch(0.13 0.002 0); /* Differentiated sidebar `#0d0d0f` */
-  --sidebar-foreground: oklch(0.93 0.002 0);
-  --sidebar-primary: oklch(0.65 0.11 180);
-  --sidebar-primary-foreground: oklch(0.12 0.002 0);
-  --sidebar-accent: oklch(0.15 0.002 0);
-  --sidebar-accent-foreground: oklch(0.93 0.002 0);
-  --sidebar-border: oklch(0.18 0.002 0);
-  --sidebar-ring: oklch(0.65 0.11 180);
+  --sidebar: oklch(0.15 0.01 200); /* WhatsApp sidebar background `#111b21` */
+  --sidebar-foreground: oklch(0.95 0.005 200);
+  --sidebar-primary: oklch(0.68 0.16 160);
+  --sidebar-primary-foreground: oklch(0.12 0.01 200);
+  --sidebar-accent: oklch(0.20 0.015 200);
+  --sidebar-accent-foreground: oklch(0.95 0.005 200);
+  --sidebar-border: oklch(0.20 0.015 200);
+  --sidebar-ring: oklch(0.68 0.16 160);
   
   /* WhatsApp Bubble Colors (Dark Mode) */
   --chat-sent-bg: oklch(0.32 0.05 145); /* #005c4b (WhatsApp forest green) */
-  --chat-sent-fg: oklch(0.95 0.005 240);
-  --chat-received-bg: oklch(0.27 0.012 240); /* #2b3940 (Slate dark gray/blue) */
-  --chat-received-fg: oklch(0.95 0.005 240);
+  --chat-sent-fg: oklch(0.95 0.005 200);
+  --chat-received-bg: oklch(0.22 0.015 200); /* #202c33 (WhatsApp slate received bubble) */
+  --chat-received-fg: oklch(0.95 0.005 200);
 
   --shadow-x: 0px;
   --shadow-y: 4px;
