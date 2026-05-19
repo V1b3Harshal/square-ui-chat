@@ -54,7 +54,7 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background">
+    <div className="flex flex-col h-[100dvh] overflow-hidden bg-background">
       {showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
       
       <div className="flex flex-1 overflow-hidden">

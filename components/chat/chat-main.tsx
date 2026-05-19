@@ -19,6 +19,8 @@ interface Message {
   audioUrl?: string;
   replyTo?: ReplyTo;
   reaction?: string | null;
+  isSticker?: boolean;
+  stickerEmoji?: string;
 }
 
 interface GhostMessage {
@@ -98,6 +100,8 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
                   content: ev.content || "",
                   imageUrl: ev.imageUrl,
                   audioUrl: ev.audioUrl,
+                  isSticker: ev.isSticker,
+                  stickerEmoji: ev.stickerEmoji,
                   sender: "ai" as const,
                   timestamp: new Date(ev.timestamp),
                   replyTo: ev.replyTo ? {
@@ -137,7 +141,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
     }
   };
 
-  const handleVoiceSend = async (audioBase64: string, mimeType: string) => {
+  const handleVoiceSend = async (audioBase64: string, mimeType: string, replyTo?: ReplyTo) => {
     if (!isGhostMode || !sessionId) return;
     const localId = Date.now().toString();
     // Add to local messages immediately
@@ -147,6 +151,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
       audioUrl: `data:${mimeType};base64,${audioBase64}`,
       sender: "user",
       timestamp: new Date(),
+      replyTo,
     }]);
     // Send to server
     try {
@@ -157,6 +162,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           sessionId, userName,
           type: "voice",
           audioBase64, mimeType,
+          replyTo,
           messageId: localId,
         }),
       });
@@ -183,6 +189,36 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
         });
       } catch {}
     }
+  };
+
+  const handleSendSticker = async (fileId: string, rawUrl: string, replyTo?: ReplyTo) => {
+    if (!isGhostMode || !sessionId) return;
+    const localId = Date.now().toString();
+    
+    setMessages(prev => [...prev, {
+      id: localId,
+      content: "",
+      imageUrl: rawUrl,
+      isSticker: true,
+      sender: "user",
+      timestamp: new Date(),
+      replyTo,
+    }]);
+
+    try {
+      await fetch("/api/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          userName,
+          type: "sticker",
+          fileId,
+          replyTo,
+          messageId: localId,
+        }),
+      });
+    } catch { /* silence */ }
   };
 
   const streamAIResponse = async (userMessage: string, currentMessages: Message[]) => {
@@ -383,6 +419,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           message={message}
           onMessageChange={setMessage}
           onSend={handleSendMessage}
+          onSendSticker={isGhostMode ? handleSendSticker : undefined}
           onReset={handleReset}
           imageUrl={imageUrl}
           onImageChange={setImageUrl}

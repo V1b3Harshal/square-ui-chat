@@ -59,6 +59,22 @@ export async function POST(req: Request) {
 
       } else if (data === "cmd_dismiss") {
         await delMsg(botToken, chatId, msgId);
+      } else if (data === "cmd_help") {
+        const helpText = `ℹ️ *GhostChat Admin Commands*:\n\n` +
+          `⏱ *Session & Timers*:\n` +
+          `• \`/start\` or \`/menu\` - Show session controls\n` +
+          `• \`/kick\` or \`/end\` - End the session\n` +
+          `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n\n` +
+          `🗑 *Messages*:\n` +
+          `• \`/del\` (Reply to message) - Delete from web UI\n\n` +
+          `📦 *Stickers*:\n` +
+          `• Paste any \`t.me/addstickers/...\` link to register a pack!\n` +
+          `• \`/addss <pack_name>\` - Register pack manually\n` +
+          `• \`/addss\` (Reply to sticker) - Add to Favorites\n` +
+          `• \`/delss <pack_name>\` - Unregister pack\n` +
+          `• \`/delss\` (Reply to sticker) - Remove from Favorites\n` +
+          `• \`/packs\` or \`/listss\` - List registered packs`;
+        await sendMsg(botToken, chatId, helpText, true);
       }
 
       return new Response("OK");
@@ -88,8 +104,26 @@ export async function POST(req: Request) {
 
     console.log(`[webhook] Received Telegram text: "${text}"`);
 
+    // Robust Command Parser
+    let msgText = text || "";
+    let command = "";
+    let commandArg = "";
+
+    if (msgText.startsWith("/")) {
+      const parts = msgText.split(/\s+/);
+      const firstWord = parts[0];
+      const cmdMatch = firstWord.match(/^(\/\w+)(?:@\w+)?$/);
+      if (cmdMatch) {
+        command = cmdMatch[1].toLowerCase();
+        commandArg = parts.slice(1).join(" ").trim();
+      }
+    } else if (msgText.includes("t.me/addstickers/") || msgText.includes("telegram.me/addstickers/")) {
+      command = "/addss";
+      commandArg = msgText.trim();
+    }
+
     // Commands
-    if (text === "/kick" || text === "/end") {
+    if (command === "/kick" || command === "/end") {
       const active = await redis.get("ghost:active");
       const sessionId = parseRedisJson(active)?.sessionId;
       if (sessionId) {
@@ -104,7 +138,7 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
-    if (text === "/menu" || text === "/start") {
+    if (command === "/menu" || command === "/start") {
       const active = await redis.get("ghost:active");
       if (!active) {
         await sendMsg(botToken, chatId, "⚪ No active session.");
@@ -120,17 +154,39 @@ export async function POST(req: Request) {
             { text: "⏱ 30m", callback_data: "cmd_timer_30" },
             { text: "⏱ off", callback_data: "cmd_timer_off" },
           ],
-          [{ text: "🦵 End Session", callback_data: "cmd_kick" }],
+          [
+            { text: "❓ Help Guide", callback_data: "cmd_help" },
+            { text: "🦵 End Session", callback_data: "cmd_kick" }
+          ],
         ]
       );
       return new Response("OK");
     }
 
-    if (text?.startsWith("/timer ")) {
+    if (command === "/help") {
+      const helpText = `ℹ️ *GhostChat Admin Commands*:\n\n` +
+        `⏱ *Session & Timers*:\n` +
+        `• \`/start\` or \`/menu\` - Show session controls\n` +
+        `• \`/kick\` or \`/end\` - End the session\n` +
+        `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n\n` +
+        `🗑 *Messages*:\n` +
+        `• \`/del\` (Reply to message) - Delete from web UI\n\n` +
+        `📦 *Stickers*:\n` +
+        `• Paste any \`t.me/addstickers/...\` link to register a pack!\n` +
+        `• \`/addss <pack_name>\` - Register pack manually\n` +
+        `• \`/addss\` (Reply to sticker) - Add to Favorites\n` +
+        `• \`/delss <pack_name>\` - Unregister pack\n` +
+        `• \`/delss\` (Reply to sticker) - Remove from Favorites\n` +
+        `• \`/packs\` or \`/listss\` - List registered packs`;
+      await sendMsg(botToken, chatId, helpText, true);
+      return new Response("OK");
+    }
+
+    if (command === "/timer") {
       const active = await redis.get("ghost:active");
       const sessionId = parseRedisJson(active)?.sessionId;
       if (!sessionId) return new Response("OK");
-      const arg = text.replace("/timer ", "").trim().toLowerCase();
+      const arg = commandArg.toLowerCase();
       if (arg === "off") {
         await redis.del(`ghost:timer:${sessionId}`);
         await pushReply(sessionId, { type: "timer", endsAt: null });
@@ -147,7 +203,7 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
-    if (text === "/del") {
+    if (command === "/del") {
       const active = await redis.get("ghost:active");
       const sessionId = parseRedisJson(active)?.sessionId;
       if (!sessionId || !update.message.reply_to_message) {
@@ -164,6 +220,143 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
+    // ── STICKER COMMANDS (add, remove, list) ──
+    if (command === "/addss") {
+      const rawArg = commandArg;
+      if (!rawArg) {
+        // Check if it is a reply to a sticker
+        if (update.message.reply_to_message?.sticker) {
+          const s = update.message.reply_to_message.sticker;
+          let favs: any[] = [];
+          const favsJson = await redis.get("ghost:favorite_stickers");
+          if (favsJson) {
+            try {
+              favs = typeof favsJson === "string" ? JSON.parse(favsJson) : favsJson;
+            } catch {}
+          }
+          if (!favs.some(item => item.file_id === s.file_id)) {
+            let thumbId = s.file_id;
+            if (s.is_animated && s.thumbnail) {
+              thumbId = s.thumbnail.file_id;
+            }
+            favs.push({
+              file_id: s.file_id,
+              emoji: s.emoji || "",
+              is_video: s.is_video || false,
+              is_animated: s.is_animated || false,
+              imageUrl: `/api/sticker-image?fileId=${thumbId}`,
+              rawUrl: `/api/sticker-image?fileId=${s.file_id}`
+            });
+            await redis.set("ghost:favorite_stickers", JSON.stringify(favs));
+            await sendMsg(botToken, chatId, "⭐ Added sticker to Favorites pack!");
+          } else {
+            await sendMsg(botToken, chatId, "⭐ Sticker is already in Favorites!");
+          }
+        } else {
+          await sendMsg(botToken, chatId, "❌ Usage:\n• Reply to a sticker with `/addss` to favorite it\n• Send `/addss <pack_link_or_name>` to register a pack", true);
+        }
+        return new Response("OK");
+      }
+      
+      let packName = rawArg;
+      if (packName.includes("addstickers/")) {
+        packName = packName.split("addstickers/")[1].split("?")[0].trim();
+      }
+      // Clean pack name (strip trailing slashes, etc)
+      packName = packName.replace(/\/+$/, "").trim();
+
+      const testRes = await fetch(`https://api.telegram.org/bot${botToken}/getStickerSet?name=${packName}`);
+      const testData = await testRes.json();
+      if (!testData.ok) {
+        await sendMsg(botToken, chatId, `❌ Sticker pack "${packName}" not found or invalid.`);
+        return new Response("OK");
+      }
+
+      const packsJson = await redis.get<string>("ghost:sticker_packs");
+      let packs: string[] = [];
+      if (packsJson) {
+        try {
+          packs = typeof packsJson === "string" ? JSON.parse(packsJson) : packsJson;
+        } catch {
+          packs = [];
+        }
+      }
+      if (!packs.includes(packName)) {
+        packs.push(packName);
+        await redis.set("ghost:sticker_packs", JSON.stringify(packs));
+        await redis.del(`ghost:stickerset:${packName}`);
+      }
+      await sendMsg(botToken, chatId, `✅ Added sticker pack: *${testData.result.title}* (${packName})`, true);
+      return new Response("OK");
+    }
+
+    if (command === "/delss") {
+      const rawArg = commandArg;
+      if (!rawArg) {
+        // Check if it is a reply to a sticker
+        if (update.message.reply_to_message?.sticker) {
+          const s = update.message.reply_to_message.sticker;
+          let favs: any[] = [];
+          const favsJson = await redis.get("ghost:favorite_stickers");
+          if (favsJson) {
+            try {
+              favs = typeof favsJson === "string" ? JSON.parse(favsJson) : favsJson;
+            } catch {}
+          }
+          const filtered = favs.filter(item => item.file_id !== s.file_id);
+          await redis.set("ghost:favorite_stickers", JSON.stringify(filtered));
+          await sendMsg(botToken, chatId, "🗑 Removed sticker from Favorites pack!");
+        } else {
+          await sendMsg(botToken, chatId, "❌ Usage:\n• Reply to a sticker with `/delss` to unfavorite it\n• Send `/delss <pack_link_or_name>` to delete a pack", true);
+        }
+        return new Response("OK");
+      }
+
+      let packName = rawArg;
+      if (packName.includes("addstickers/")) {
+        packName = packName.split("addstickers/")[1].split("?")[0].trim();
+      }
+      // Clean pack name (strip trailing slashes, etc)
+      packName = packName.replace(/\/+$/, "").trim();
+
+      const packsJson = await redis.get<string>("ghost:sticker_packs");
+      let packs: string[] = [];
+      if (packsJson) {
+        try {
+          packs = typeof packsJson === "string" ? JSON.parse(packsJson) : packsJson;
+        } catch {
+          packs = [];
+        }
+      }
+      if (packs.includes(packName)) {
+        packs = packs.filter(p => p !== packName);
+        await redis.set("ghost:sticker_packs", JSON.stringify(packs));
+        await redis.del(`ghost:stickerset:${packName}`);
+        await sendMsg(botToken, chatId, `✅ Removed sticker pack: ${packName}`);
+      } else {
+        await sendMsg(botToken, chatId, `❌ Sticker pack "${packName}" is not registered.`);
+      }
+      return new Response("OK");
+    }
+
+    if (command === "/listss" || command === "/packs") {
+      const packsJson = await redis.get<string>("ghost:sticker_packs");
+      let packs: string[] = [];
+      if (packsJson) {
+        try {
+          packs = typeof packsJson === "string" ? JSON.parse(packsJson) : packsJson;
+        } catch {
+          packs = [];
+        }
+      }
+      if (packs.length === 0) {
+        await sendMsg(botToken, chatId, "📦 No custom sticker packs registered. Use `/addss <link>` to add one.", true);
+      } else {
+        await sendMsg(botToken, chatId, "📦 *Registered Sticker Packs*:\n" + packs.map((p, i) => `${i+1}. \`${p}\``).join("\n"), true);
+      }
+      return new Response("OK");
+    }
+
     // ── Normal admin message → forward to user ──
     const active = await redis.get("ghost:active");
     const sessionId = parseRedisJson(active)?.sessionId;
@@ -173,10 +366,12 @@ export async function POST(req: Request) {
     }
     console.log(`[webhook] Forwarding admin message to session ${sessionId}`);
 
-    const { voice, audio } = update.message;
+    const { voice, audio, sticker, document } = update.message;
     let imageUrl = null;
     let audioUrl = null;
     let content = text || caption || "";
+    let isSticker = false;
+    let stickerEmoji = "";
 
     // Photo
     if (photo?.length > 0) {
@@ -184,6 +379,21 @@ export async function POST(req: Request) {
       const fileRes = await fetch(`https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`);
       const fileData = await fileRes.json();
       if (fileData.ok) imageUrl = `https://api.telegram.org/file/bot${botToken}/${fileData.result.file_path}`;
+    }
+
+    // Sticker
+    if (sticker) {
+      isSticker = true;
+      stickerEmoji = sticker.emoji || "";
+      const appUrl = new URL(req.url).origin;
+      imageUrl = `${appUrl}/api/sticker-image?fileId=${sticker.file_id}`;
+    }
+
+    // Document (like Gboard Emoji Kitchen WebP stickers)
+    if (document && (document.mime_type?.startsWith("image/") || document.mime_type === "image/webp" || document.file_name?.endsWith(".webp"))) {
+      isSticker = true;
+      const appUrl = new URL(req.url).origin;
+      imageUrl = `${appUrl}/api/sticker-image?fileId=${document.file_id}`;
     }
 
     // Voice / audio from admin → proxy through our API to avoid CORS
@@ -214,13 +424,13 @@ export async function POST(req: Request) {
 
     const webMsgId = crypto.randomUUID();
     await pushReply(sessionId, {
-      id: webMsgId, sender: "admin", content, imageUrl, audioUrl, timestamp: Date.now(), replyTo,
+      id: webMsgId, sender: "admin", content, imageUrl, audioUrl, isSticker, stickerEmoji, timestamp: Date.now(), replyTo,
     });
 
     // Store ID mapping
     if (tgMsgId) {
       await redis.set(`ghost:tgmap:${sessionId}:${tgMsgId}`,
-        JSON.stringify({ webId: webMsgId, content: content || (audioUrl ? "[Voice]" : "[Image]"), sender: "admin" }), { ex: 3600 });
+        JSON.stringify({ webId: webMsgId, content: content || (audioUrl ? "[Voice]" : isSticker ? "[Sticker]" : "[Image]"), sender: "admin" }), { ex: 3600 });
       await redis.set(`ghost:webmap:${sessionId}:${webMsgId}`, tgMsgId, { ex: 3600 });
     }
 
@@ -246,11 +456,15 @@ async function answerCb(token: string, queryId: string) {
   });
 }
 
-async function sendMsg(token: string, chatId: number | string, text: string) {
+async function sendMsg(token: string, chatId: number | string, text: string, isMarkdown = false) {
   return fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text }),
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      ...(isMarkdown ? { parse_mode: "Markdown" } : {}),
+    }),
   });
 }
 

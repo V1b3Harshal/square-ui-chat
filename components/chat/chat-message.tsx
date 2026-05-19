@@ -3,19 +3,21 @@
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/ui/logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { DownloadIcon, Reply, Play, Pause, Loader2 } from "lucide-react";
+import { DownloadIcon, Reply, Play, Pause, Loader2, Smile } from "lucide-react";
 import { useRef, useState, useEffect, useCallback } from "react";
 
 interface ReplyTo { id: string; content: string; sender: "user" | "ai"; }
 interface Message {
   id: string; content: string; sender: "user" | "ai"; timestamp: Date;
   imageUrl?: string; audioUrl?: string; replyTo?: ReplyTo; reaction?: string | null;
+  isSticker?: boolean; stickerEmoji?: string;
 }
 interface ChatMessageProps {
   message: Message; isCovered?: boolean;
   onReply?: (m: Message) => void; onScrollToMessage?: (id: string) => void;
   onReaction?: (id: string, emoji: string | null) => void;
   onExpire?: (id: string) => void;
+  onStickerClick?: (imageUrl: string) => void;
 }
 
 // ── Accurate audio player (RAF-based progress) ──
@@ -225,12 +227,71 @@ function ExpiringPhoto({ url, isUser, onExpire }: { url: string; isUser: boolean
   );
 }
 
-export function ChatMessage({ message, isCovered = false, onReply, onScrollToMessage, onReaction, onExpire }: ChatMessageProps) {
+function getEmojiSegments(text: string): string[] {
+  if (!text) return [];
+  const trimmed = text.trim();
+  const emojiRegex = /^[\p{Emoji}\u200d\uFE0F\u20E3\uD83C\uDFFB-\uD83C\uDFFF]+$/u;
+  if (!emojiRegex.test(trimmed)) return [];
+  if (typeof Intl !== "undefined" && (Intl as any).Segmenter) {
+    const segmenter = new (Intl as any).Segmenter("en", { granularity: "grapheme" });
+    const segments = [...segmenter.segment(trimmed)];
+    return segments.map(s => s.segment);
+  }
+  return Array.from(trimmed);
+}
+
+function getKitchenCode(emo: string): string {
+  const codePoints = Array.from(emo).map(char => char.codePointAt(0)?.toString(16));
+  return "u" + codePoints.filter(cp => cp && cp !== "fe0f" && cp !== "fe0e").join("_u");
+}
+
+function isSingleEmoji(text: string): boolean {
+  if (!text) return false;
+  const trimmed = text.trim();
+  const emojiRegex = /^[\p{Emoji}\u200d\uFE0F\u20E3\uD83C\uDFFB-\uD83C\uDFFF]+$/u;
+  if (!emojiRegex.test(trimmed)) return false;
+  if (typeof Intl !== "undefined" && (Intl as any).Segmenter) {
+    const segmenter = new (Intl as any).Segmenter("en", { granularity: "grapheme" });
+    const segments = [...segmenter.segment(trimmed)];
+    return segments.length === 1;
+  }
+  return trimmed.length <= 4;
+}
+
+const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+const EXTENDED_EMOJIS = [
+  "👍", "❤️", "😂", "😮", "😢", "🙏",
+  "🔥", "👏", "🎉", "🚀", "💯", "👀",
+  "🤔", "💩", "⚠️", "✅", "❌", "🔔",
+  "💡", "💻", "🎨", "📱", "🍕", "🍺",
+  "💖", "✨", "🌟", "👑", "💥", "🌈",
+  "💔", "😭", "😡", "😱", "😴", "😋"
+];
+
+export function ChatMessage({ message, isCovered = false, onReply, onScrollToMessage, onReaction, onExpire, onStickerClick }: ChatMessageProps) {
   const [showReplyHint, setShowReplyHint] = useState(false);
+  const [showReactionMenu, setShowReactionMenu] = useState(false);
+  const [showExtendedReactions, setShowExtendedReactions] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const touchStartX = useRef(0);
   const [swipeOffset, setSwipeOffset] = useState(0);
   const lastTapTime = useRef(0);
   const isUser = message.sender === "user";
+  const isSingleEmo = message.content ? isSingleEmoji(message.content) : false;
+  const [animFailed, setAnimFailed] = useState(false);
+  
+  const emojiSegments = message.content ? getEmojiSegments(message.content) : [];
+  const isDoubleEmo = emojiSegments.length === 2;
+  const [mixFailed, setMixFailed] = useState(false);
+  const [mixSwap, setMixSwap] = useState(false);
+  const [interactAnim, setInteractAnim] = useState(false);
+
+  useEffect(() => {
+    if (interactAnim) {
+      const t = setTimeout(() => setInteractAnim(false), 800);
+      return () => clearTimeout(t);
+    }
+  }, [interactAnim]);
 
   const handleTouchStart = (e: React.TouchEvent) => { touchStartX.current = e.touches[0].clientX; };
   const handleTouchMove = (e: React.TouchEvent) => {
@@ -262,15 +323,7 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
         </div>
       )}
 
-      {!isUser && (
-        <div className="shrink-0 self-end">
-          <div className="size-7 rounded-full bg-secondary flex items-center justify-center">
-            <Logo className="size-5" />
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-col max-w-[75%] gap-1">
+      <div className="flex flex-col max-w-[85%] gap-1">
         {message.replyTo && (
           <button onClick={() => onScrollToMessage?.(message.replyTo!.id)}
             className={cn("text-left text-xs px-3 py-1.5 rounded-lg border-l-2 transition-colors",
@@ -282,11 +335,35 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
           </button>
         )}
 
-        <div className={cn("rounded-2xl px-3.5 py-2.5 relative",
-          isUser ? "bg-primary text-primary-foreground rounded-br-md" : "bg-secondary rounded-bl-md"
+        <div className={cn("rounded-2xl px-3.5 py-2 relative",
+          message.isSticker || isSingleEmo || (isDoubleEmo && !mixFailed)
+            ? "bg-transparent p-0 shadow-none border-0" 
+            : isUser 
+              ? "bg-chat-sent-bg text-chat-sent-fg rounded-tr-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)]" 
+              : "bg-chat-received-bg text-chat-received-fg rounded-tl-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] dark:shadow-[0_1.5px_2px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)]"
         )}>
+          {/* Sticker display */}
+          {message.isSticker && message.imageUrl && (
+            <div 
+              onClick={() => onStickerClick?.(message.imageUrl!)}
+              className="relative max-w-[120px] max-h-[120px] select-none cursor-pointer group/sticker"
+              title="Click to view pack"
+            >
+              {message.imageUrl.endsWith(".webm") || message.imageUrl.includes(".webm?") ? (
+                <video src={message.imageUrl} autoPlay loop muted playsInline className="w-full h-full object-contain animate-in fade-in duration-200" />
+              ) : (
+                <img src={message.imageUrl} alt="sticker" className="w-full h-full object-contain animate-in fade-in duration-200" />
+              )}
+              {message.reaction && (
+                <span className="absolute bottom-1 right-1 text-sm bg-background border border-border/50 shadow-md rounded-full px-1.5 py-0.5 leading-none select-none z-30 animate-in zoom-in-75 duration-150">
+                  {message.reaction}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Image — expiring */}
-          {message.imageUrl && (
+          {message.imageUrl && !message.isSticker && (
             <div className="mb-2">
               <ExpiringPhoto
                 url={message.imageUrl}
@@ -308,11 +385,95 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
           )}
 
           {message.content && (
-            <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{message.content}</p>
+            isSingleEmo ? (() => {
+              const codePoints = Array.from(message.content).map(char => char.codePointAt(0)?.toString(16));
+              const cleanPoints = codePoints.filter(cp => cp && cp !== "fe0f" && cp !== "fe0e");
+              const hexStr = cleanPoints.join("_");
+              const animUrl = `https://fonts.gstatic.com/s/e/notoemoji/latest/${hexStr}/512.gif`;
+
+              if (animFailed) {
+                return (
+                  <p
+                    onClick={() => {
+                      setInteractAnim(false);
+                      setTimeout(() => setInteractAnim(true), 10);
+                    }}
+                    className={cn(
+                      "text-[64px] leading-none select-none flex items-center justify-center py-2 cursor-pointer transition-transform origin-center duration-300",
+                      interactAnim ? "animate-emoji-interact" : (message.content === "❤️" ? "animate-[pulse_1.2s_infinite]" : "animate-[bounce_2s_infinite]")
+                    )}
+                  >
+                    {message.content}
+                  </p>
+                );
+              }
+
+              return (
+                <div className="flex items-center justify-center py-1 select-none">
+                  <img
+                    src={animUrl}
+                    alt={message.content}
+                    onError={() => setAnimFailed(true)}
+                    onClick={() => {
+                      setInteractAnim(false);
+                      setTimeout(() => setInteractAnim(true), 10);
+                    }}
+                    className={cn(
+                      "size-20 object-contain cursor-pointer active:scale-95 transition-transform duration-300",
+                      interactAnim && "animate-emoji-interact"
+                    )}
+                  />
+                </div>
+              );
+            })() : isDoubleEmo && !mixFailed ? (() => {
+              const c1 = getKitchenCode(emojiSegments[0]);
+              const c2 = getKitchenCode(emojiSegments[1]);
+              const kitchenUrl = mixSwap
+                ? `https://www.gstatic.com/android/keyboard/emojikitchen/20230301/${c2}/${c2}_${c1}.png`
+                : `https://www.gstatic.com/android/keyboard/emojikitchen/20230301/${c1}/${c1}_${c2}.png`;
+
+              return (
+                <div className="flex items-center justify-center py-1 select-none">
+                  <img
+                    src={kitchenUrl}
+                    alt={message.content}
+                    onError={() => {
+                      if (!mixSwap) {
+                        setMixSwap(true);
+                      } else {
+                        setMixFailed(true);
+                      }
+                    }}
+                    className="size-28 object-contain hover:scale-110 active:scale-95 transition-transform duration-250 pointer-events-none"
+                  />
+                </div>
+              );
+            })() : (() => {
+              const lines = message.content.split("\n");
+              const shouldTruncate = message.content.length > 400 || lines.length > 6;
+              const displayText = shouldTruncate && !expanded
+                ? lines.length > 6
+                  ? lines.slice(0, 5).join("\n") + "..."
+                  : message.content.slice(0, 360) + "..."
+                : message.content;
+              return (
+                <div className="flex flex-col gap-1">
+                  <p className="text-[15px] leading-[1.45] font-normal whitespace-pre-wrap">{displayText}</p>
+                  {shouldTruncate && (
+                    <button
+                      onClick={() => setExpanded(!expanded)}
+                      className="text-xs font-semibold text-primary/80 dark:text-primary/95 hover:text-primary hover:underline w-fit self-start mt-1 transition-colors"
+                    >
+                      {expanded ? "Read Less" : "Read More"}
+                    </button>
+                  )}
+                </div>
+              );
+            })()
           )}
         </div>
 
-        {message.reaction && (
+        {!message.isSticker && message.reaction && (
           <div className={cn("flex mt-0.5", isUser ? "justify-end pr-2" : "justify-start pl-2")}>
             <span className="text-base bg-background border border-border/50 shadow-sm rounded-full px-1.5 py-0.5 leading-none select-none animate-in zoom-in-75 duration-150">
               {message.reaction}
@@ -321,23 +482,96 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
         )}
       </div>
 
-      {showReplyHint && onReply && !isCovered && (
-        <button onClick={() => onReply(message)}
-          className={cn("self-center p-1.5 rounded-full hover:bg-accent transition-colors opacity-0 group-hover:opacity-100",
-            isUser ? "order-first" : ""
-          )}>
-          <Reply className="size-4 text-muted-foreground" />
-        </button>
-      )}
-
-      {isUser && (
-        <div className="shrink-0 self-end">
-          <Avatar className="size-7">
-            <AvatarImage src="/ln.png" alt="User" />
-            <AvatarFallback className="text-xs">U</AvatarFallback>
-          </Avatar>
+      {showReplyHint && !isCovered && (
+        <div className={cn("flex items-center gap-1 self-center opacity-0 group-hover:opacity-100 transition-opacity",
+          isUser ? "order-first" : ""
+        )}>
+          {onReply && (
+            <button onClick={() => onReply(message)}
+              className="p-1.5 rounded-full hover:bg-accent transition-colors"
+              title="Reply"
+            >
+              <Reply className="size-4 text-muted-foreground" />
+            </button>
+          )}
+          {onReaction && (
+            <div className="relative group/react">
+              <button
+                onClick={() => {
+                  setShowReactionMenu(p => !p);
+                  setShowExtendedReactions(false);
+                }}
+                className="p-1.5 rounded-full hover:bg-accent transition-colors"
+                title="React"
+              >
+                <Smile className="size-4 text-muted-foreground" />
+              </button>
+              
+              {showReactionMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => { setShowReactionMenu(false); setShowExtendedReactions(false); }} />
+                  <div className={cn(
+                    "absolute bottom-full mb-1 left-1/2 -translate-x-1/2 bg-popover border border-border shadow-lg z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 p-2",
+                    showExtendedReactions ? "w-[240px] rounded-2xl" : "w-auto rounded-full"
+                  )}>
+                    {showExtendedReactions ? (
+                      <div className="flex flex-col gap-2">
+                        <div className="flex justify-between items-center px-1 border-b border-border pb-1">
+                          <span className="text-[11px] font-semibold text-muted-foreground">Reactions</span>
+                          <button 
+                            onClick={() => setShowExtendedReactions(false)}
+                            className="text-[10px] text-primary hover:underline font-medium"
+                          >
+                            Back
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-6 gap-1 max-h-[160px] overflow-y-auto no-scrollbar">
+                          {EXTENDED_EMOJIS.map(emoji => (
+                            <button
+                              key={emoji}
+                              onClick={() => {
+                                onReaction(message.id, message.reaction === emoji ? null : emoji);
+                                setShowReactionMenu(false);
+                                setShowExtendedReactions(false);
+                              }}
+                              className="text-lg hover:scale-125 transition-transform p-1 leading-none select-none flex items-center justify-center rounded hover:bg-accent"
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 px-1 py-0.5">
+                        {QUICK_EMOJIS.map(emoji => (
+                          <button
+                            key={emoji}
+                            onClick={() => {
+                              onReaction(message.id, message.reaction === emoji ? null : emoji);
+                              setShowReactionMenu(false);
+                            }}
+                            className="text-lg hover:scale-125 transition-transform px-1 leading-none select-none"
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                        <button
+                          onClick={() => setShowExtendedReactions(true)}
+                          className="text-base hover:scale-125 transition-transform px-1.5 leading-none select-none text-muted-foreground hover:text-foreground font-bold"
+                          title="More emojis"
+                        >
+                          ＋
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
+
     </div>
   );
 }

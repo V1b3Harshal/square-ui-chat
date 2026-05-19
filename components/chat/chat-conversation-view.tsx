@@ -3,9 +3,10 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github } from "lucide-react";
+import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ChatMessage } from "./chat-message";
+import { cn } from "@/lib/utils";
 
 interface ReplyTo {
   id: string;
@@ -22,6 +23,25 @@ interface Message {
   audioUrl?: string;
   replyTo?: ReplyTo;
   reaction?: string | null;
+  isSticker?: boolean;
+  stickerEmoji?: string;
+}
+
+interface Sticker {
+  file_id: string;
+  emoji: string;
+  is_video: boolean;
+  is_animated: boolean;
+  imageUrl: string;
+  rawUrl: string;
+}
+
+interface StickerSet {
+  name: string;
+  title: string;
+  is_video: boolean;
+  is_animated: boolean;
+  stickers: Sticker[];
 }
 
 function formatTime(ms: number): string {
@@ -31,6 +51,27 @@ function formatTime(ms: number): string {
   return `${m}:${String(ss).padStart(2, "0")}`;
 }
 
+const EMOJIS = [
+  // Smileys & Emotion
+  "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "🥲", "☺️", "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰", "😘", "😗", "😙", "😚", "😋", "😛", "😝", "😜", "🤪", "🤨", "🧐", "🤓", "😎", "🥸", "🤩", "🥳", "😏", "😒", "😞", "😔", "😟", "😕", "🙁", "☹️", "😣", "😖", "😫", "😩", "🥺", "😢", "😭", "😤", "😠", "😡", "🤬", "🤯", "😳", "🥵", "🥶", "😱", "😨", "😰", "😥", "😓", "🫣", "🤗", "🫡", "🤔", "🤭", "🤫", "🤥", "😶", "🫥", "😐", "😑", "😬", "🫨", "🙄", "😯", "😦", "😧", "😮", "😲", "🥱", "😴", "🤤", "😪", "😵", "😵‍💫", "🤐", "🥴", "🤢", "🤮", "🤧", "😷", "🤒", "🤕", "🤑", "🤠", "😈", "👿", "👹", "👺", "🤡", "💩", "👻", "💀", "☠️", "👽", "👾", "🤖", "🎃", "😺", "😸", "😹", "😻", "😼", "😽", "🙀", "😿", "😾",
+  // Hands & Gestures
+  "👋", "🤚", "🖐️", "✋", "🖖", "👌", "🤌", "🤏", "✌️", "🤞", "🤟", "🤘", "🤙", "👈", "👉", "👆", "🖕", "👇", "☝️", "👍", "👎", "✊", "👊", "🤛", "🤜", "👏", "🙌", "👐", "🤲", "🤝", "🙏", "✍️", "💅", "🤳", "💪", "🦾", "🦿", "🦵", "🦶", "👂", "🦻", "👃", "🧠", "🫀", "𫌀", "🦷", "🦴", "👀", "👁️", "👅", "👄", "💋", "🩸",
+  // Hearts & Emotion Symbols
+  "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔", "❤️‍🔥", "❤️‍🩹", "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "💟", "💥", "💫", "💦", "💨", "🕳️", "💬", "👁️‍🗨️", "🗯️", "💭", "💤",
+  // People
+  "👶", "👧", "🧒", "👦", "👩", "🧑", "👨", "👵", "🧓", "👴", "👲", "🧕", "👮‍♀️", "👮", "👮‍♂️", "👷‍♀️", "👷", "👷‍♂️", "💂‍♀️", "💂", "💂‍♂️", "🕵️‍♀️", "🕵️", "🕵️‍♂️", "🧑‍⚕️", "🧑‍🎓", "🧑", "🤵", "👰", "🦸", "🦹", "🎅", "🤶", "👼", "🤰", "🤱",
+  // Animals & Nature
+  "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐻‍❄️", "🐨", "🐯", "🦁", "🐮", "🐷", "🐽", "🐸", "🐵", "🙈", "🙉", "🙊", "🐒", "🐔", "🐧", "🐦", "🐤", "🐣", "🐥", "🦆", "🦢", "🦉", "🦅", "🦇", "🐺", "🐗", "🦄", "🐝", "🐛", "🦋", "🐌", "🐞", "🐜", "🕷️", "🕸️", "🦂", "🐢", "🐍", "🦎", "🐙", "🦑", "🦞", "🦀", "🐡", "🐠", "🐟", "🐬", "🐳", "🐋", "🦈", "🐊", "🐅", "🐆", "🦓", "🦍", "🦧", "🐘", "🦛", "🦏", "🐪", "🐫", "🦒", "🦘", "🐃", "🐂", "🐄", "🐎", "🐖", "🐏", "🐑", "🐐", "🦌", "🐕", "🐩", "🐈", "🐇", "🐿️", "🌲", "🌳", "🌴", "🌵", "🌾", "🌿", "🍀", "🍁", "🍂", "🍃",
+  // Food & Drink
+  "🍏", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🫐", "🍈", "🍒", "🍑", "🥭", "🍍", "🥥", "🥝", "🍅", "🍆", "🥑", "🥦", "🥬", "🥒", "🌶️", "🫑", "🧅", "🧄", "🥕", "🌽", "🥔", "🍠", "🥐", "🥯", "🍞", "🥖", "🥨", "🧀", "🥚", "🍳", "🥞", "🧇", "🥓", "🥩", "🍗", "🍖", "🌭", "🍔", "🍟", "🍕", "🥪", "🌮", "🌯", "🥗", "🍿", "🧈", "🧂", "🥫", "🍱", "🍚", "🍜", "🍝", "🍣", "🍤", "🍨", "🍩", "🎂", "🍰", "🧁", "🍫", "🍬", "🍭", "🍮", "🍯", "🍼", "🥛", "☕", "🍵", "🍶", "🍾", "🍷", "🍸", "🍹", "🍺", "🍻", "🥂", "🥃", "🥤", "🧋",
+  // Activities & Travel
+  "⚽", "🏀", "🏈", "⚾", "🥎", "🎾", "🏐", "🏉", "🎱", "🏓", "🏸", "🏒", "🏹", "🎣", "🥊", "🥋", "⛸️", "🎿", "🛷", "🎯", "🪩", "🎮", "🕹️", "🎰", "🎲", "♟️", "🎭", "🎨", "🚗", "🚕", "🚙", "🚌", "🚎", "🏎️", "🚓", "🚑", "🚒", "🚐", "🛻", "🚚", "🚜", "🚲", "🛴", "🛹", "🏍️", "🚨", "🚇", "✈️", "🚀", "🛸", "🚁", "⛵", "🚢", "⚓",
+  // Objects & Symbols
+  "⌚", "📱", "📲", "💻", "⌨️", "🖥️", "🖨️", "🖱️", "🦽", "🪙", "💳", "💎", "⚖️", "🧰", "🔧", "🔨", "⚒️", "⚙️", "🧱", "⛓️", "🔫", "💣", "🪓", "🔪", "🗡️", "🛡️", "🚬", "⚰️", "🔮", "💈", "🩺", "💉", "💊", "🩹", "🌡️", "🧹", "🧼", "🧽", "🪣", "🔑", "🗝️", "🪟", "🛋️", "🛏️", "🚪", "📦", "📫", "📜", "📄", "📅", "📈", "📉", "📊", "📁", "✂️", "🖊️", "✏️", "🔍", "🔎", "🔒", "🔓", "🔏", "🔐",
+  // Symbols & Flags
+  "⚠️", "🚸", "⛔", "🚫", "☢️", "☣️", "⬆️", "↗️", "➡️", "↘️", "⬇️", "↙️", "⬅️", "↖️", "↔️", "↕️", "🔄", "🔙", "🛐", "☮️", "✝️", "☪️", "🕉️", "☸️", "✡️", "🔯", "🧿", "♈", "♉", "♊", "♋", "♌", "♍", "♎", "♏", "♐", "♑", "♒", "♓", "⛎", "🔀", "🔁", "🔂", "▶️", "⏩", "◀️", "⏪", "🔼", "📶", "🏳️", "🏴", "🏴‍☠️", "🏁", "🚩", "🏳️‍🌈", "🏳️‍⚧️"
+];
+
 function formatLastSeen(ts: number): string {
   const diff = Math.floor((Date.now() - ts) / 1000);
   if (diff < 60) return "just now";
@@ -38,12 +79,31 @@ function formatLastSeen(ts: number): string {
   return `${Math.floor(diff / 3600)}h ago`;
 }
 
+function isSingleEmoji(text: string): boolean {
+  if (!text) return false;
+  const trimmed = text.trim();
+  const emojiRegex = /^[\p{Emoji}\u200d\uFE0F\u20E3\uD83C\uDFFB-\uD83C\uDFFF]+$/u;
+  if (!emojiRegex.test(trimmed)) return false;
+  if (typeof Intl !== "undefined" && (Intl as any).Segmenter) {
+    const segmenter = new (Intl as any).Segmenter("en", { granularity: "grapheme" });
+    const segments = [...segmenter.segment(trimmed)];
+    return segments.length === 1;
+  }
+  return trimmed.length <= 4;
+}
+
+function getKitchenCode(emo: string): string {
+  const codePoints = Array.from(emo).map(char => char.codePointAt(0)?.toString(16));
+  return "u" + codePoints.filter(cp => cp && cp !== "fe0f").join("_u");
+}
+
 interface ChatConversationViewProps {
   messages: Message[];
   message: string;
   onMessageChange: (value: string) => void;
   onSend: (content: string, replyTo?: ReplyTo) => void;
-  onVoiceSend?: (audioBase64: string, mimeType: string) => void;
+  onSendSticker?: (fileId: string, rawUrl: string, replyTo?: ReplyTo) => void;
+  onVoiceSend?: (audioBase64: string, mimeType: string, replyTo?: ReplyTo) => void;
   onReset: () => void;
   imageUrl?: string | null;
   onImageChange?: (url: string | null) => void;
@@ -59,6 +119,7 @@ export function ChatConversationView({
   message,
   onMessageChange,
   onSend,
+  onSendSticker,
   onVoiceSend,
   onReset,
   imageUrl,
@@ -80,6 +141,29 @@ export function ChatConversationView({
   const [privacyMode, setPrivacyMode] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showEnded, setShowEnded] = useState(false);
+
+  // Sticker pack states
+  const [showStickerMenu, setShowStickerMenu] = useState(false);
+  const [pickerTab, setPickerTab] = useState<"emojis" | "stickers">("emojis");
+  const [stickerSets, setStickerSets] = useState<StickerSet[]>([]);
+  const [activeSetIndex, setActiveSetIndex] = useState(0);
+  const [loadingStickers, setLoadingStickers] = useState(false);
+
+  // Load stickers pack list on mount
+  useEffect(() => {
+    if (onSendSticker && stickerSets.length === 0) {
+      setLoadingStickers(true);
+      fetch("/api/stickers")
+        .then(res => res.json())
+        .then(data => {
+          if (Array.isArray(data)) {
+            setStickerSets(data);
+          }
+        })
+        .catch(err => console.error("Failed to load stickers", err))
+        .finally(() => setLoadingStickers(false));
+    }
+  }, [onSendSticker, stickerSets.length]);
 
   // ── Voice recording state ──
   const [isRecording, setIsRecording] = useState(false);
@@ -103,7 +187,8 @@ export function ChatConversationView({
         const reader = new FileReader();
         reader.onload = () => {
           const b64 = (reader.result as string).split(",")[1];
-          if (b64 && onVoiceSend) onVoiceSend(b64, mimeType);
+          if (b64 && onVoiceSend) onVoiceSend(b64, mimeType, replyingTo || undefined);
+          setReplyingTo(null);
         };
         reader.readAsDataURL(blob);
       };
@@ -115,7 +200,7 @@ export function ChatConversationView({
     } catch {
       alert("Microphone permission denied.");
     }
-  }, [onVoiceSend]);
+  }, [onVoiceSend, replyingTo]);
 
   const stopRecording = useCallback(() => {
     mediaRecorderRef.current?.stop();
@@ -207,11 +292,28 @@ export function ChatConversationView({
     }
   };
 
+  const handleStickerClick = (imgUrl: string) => {
+    const idx = stickerSets.findIndex(set => 
+      set.stickers.some(st => st.imageUrl === imgUrl || st.rawUrl === imgUrl)
+    );
+    if (idx !== -1) {
+      setActiveSetIndex(idx);
+      setShowStickerMenu(true);
+    } else {
+      setShowStickerMenu(true);
+    }
+  };
+
   const setMessageRef = (id: string, el: HTMLDivElement | null) => {
     if (el) {
       messageRefs.current.set(id, el);
     }
   };
+
+  const singleEmojiInput = isSingleEmoji(message) ? message.trim() : "";
+  const suggestions = singleEmojiInput
+    ? stickerSets.flatMap(set => set.stickers).filter(st => st.emoji.includes(singleEmojiInput))
+    : [];
 
   return (
     <div className="flex h-full flex-col">
@@ -283,36 +385,187 @@ export function ChatConversationView({
         </div>
       )}
 
-      {/* ── Messages area (bottom-anchored like WhatsApp) ── */}
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-y-auto"
-      >
-        <div className="min-h-full flex flex-col justify-end">
-          <div className="max-w-[640px] w-full mx-auto px-3 md:px-6 py-4 space-y-3">
-            {messages.map((msg, index) => (
-              <div
-                key={msg.id}
-                ref={(el) => setMessageRef(msg.id, el)}
-                className="transition-all duration-300"
-              >
-                <ChatMessage
-                  message={msg}
-                  isCovered={privacyMode && index < messages.length - 1}
-                  onReply={handleReply}
-                  onScrollToMessage={handleScrollToMessage}
-                  onReaction={onReaction}
-                  onExpire={onExpire}
-                />
-              </div>
-            ))}
+      {/* ── Messages area (bottom-anchored like WhatsApp with static background) ── */}
+      <div className="flex-1 relative overflow-hidden bg-[#e5ddd5] dark:bg-background">
+        {/* Fixed Stationary Background Wallpaper */}
+        <div 
+          className="absolute inset-0 pointer-events-none opacity-[0.85] dark:opacity-[0.28] dark:invert bg-repeat mix-blend-multiply dark:mix-blend-screen z-0"
+          style={{
+            backgroundImage: "url('/bg-chat-tile-dark.png')",
+            backgroundSize: "420px",
+          }}
+        />
+        {/* Absolute Scrollable Container */}
+        <div
+          ref={scrollRef}
+          className="absolute inset-0 overflow-y-auto z-10 bg-transparent"
+        >
+          <div className="min-h-full flex flex-col justify-end relative">
+            <div className="max-w-[640px] w-full mx-auto px-3 md:px-6 py-4 space-y-3">
+              {messages.map((msg, index) => (
+                <div
+                  key={msg.id}
+                  ref={(el) => setMessageRef(msg.id, el)}
+                  className="transition-all duration-300"
+                >
+                  <ChatMessage
+                    message={msg}
+                    isCovered={privacyMode && index < messages.length - 1}
+                    onReply={handleReply}
+                    onScrollToMessage={handleScrollToMessage}
+                    onReaction={onReaction}
+                    onExpire={onExpire}
+                    onStickerClick={handleStickerClick}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
 
       {/* ── Input area ── */}
       <div className="border-t border-border px-3 md:px-6 py-2">
-        <div className="max-w-[640px] mx-auto">
+        <div className="max-w-[640px] mx-auto relative">
+          
+          {/* Suggested stickers suggestion row */}
+          {suggestions.length > 0 && onSendSticker && (
+            <div className="absolute bottom-16 left-0 right-0 bg-card border border-border rounded-2xl shadow-xl p-2.5 z-50 flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150">
+              <span className="text-[10px] font-bold text-muted-foreground/80 px-1 uppercase tracking-wider">Suggested Stickers</span>
+              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                {suggestions.map((st) => (
+                  <button
+                    key={st.file_id}
+                    onClick={() => {
+                      onSendSticker(st.file_id, st.rawUrl, replyingTo || undefined);
+                      setReplyingTo(null);
+                      onMessageChange("");
+                    }}
+                    className="size-14 shrink-0 p-1 hover:bg-accent rounded-xl transition-all hover:scale-105 active:scale-95 flex items-center justify-center select-none"
+                  >
+                    {st.is_video ? (
+                      <video src={st.imageUrl} autoPlay loop muted playsInline className="w-full h-full object-contain pointer-events-none" />
+                    ) : (
+                      <img src={st.imageUrl} alt="suggested sticker" className="w-full h-full object-contain pointer-events-none" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          
+          {/* Unified Emoji & Sticker Picker Menu */}
+          {showStickerMenu && (
+            <div className="absolute bottom-16 left-0 right-0 bg-card border border-border rounded-2xl shadow-xl p-3.5 z-50 flex flex-col h-[300px] animate-in fade-in slide-in-from-bottom-3 duration-200">
+              {/* Main Tab Switcher */}
+              <div className="flex border-b border-border pb-2 mb-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPickerTab("emojis")}
+                  className={cn(
+                    "flex-1 py-1 text-center text-xs font-bold transition-all border-b-2",
+                    pickerTab === "emojis"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Emojis
+                </button>
+                {onSendSticker && (
+                  <button
+                    type="button"
+                    onClick={() => setPickerTab("stickers")}
+                    className={cn(
+                      "flex-1 py-1 text-center text-xs font-bold transition-all border-b-2",
+                      pickerTab === "stickers"
+                        ? "border-primary text-primary"
+                        : "border-transparent text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Stickers
+                  </button>
+                )}
+              </div>
+
+              {pickerTab === "emojis" ? (
+                /* Emoji Picker Grid */
+                <div className="flex-1 overflow-y-auto grid grid-cols-8 gap-2.5 no-scrollbar justify-items-center py-1">
+                  {EMOJIS.map((emo) => (
+                    <button
+                      key={emo}
+                      type="button"
+                      onClick={() => {
+                        onMessageChange(message + emo);
+                        textareaRef.current?.focus();
+                      }}
+                      className="text-2xl hover:scale-125 active:scale-95 transition-transform select-none leading-none flex items-center justify-center p-1 rounded hover:bg-accent"
+                    >
+                      {emo}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                /* Sticker Picker Grid */
+                <div className="flex-1 flex flex-col min-h-0">
+                  {/* Sticker Sets Header */}
+                  <div className="flex gap-1.5 overflow-x-auto pb-2 border-b border-border/60 no-scrollbar shrink-0">
+                    {stickerSets.map((set, idx) => (
+                      <button
+                        key={set.name}
+                        type="button"
+                        onClick={() => setActiveSetIndex(idx)}
+                        className={cn(
+                          "px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors",
+                          activeSetIndex === idx
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted text-muted-foreground hover:bg-accent"
+                        )}
+                      >
+                        {set.title}
+                      </button>
+                    ))}
+                  </div>
+                  
+                  {/* Grid of stickers */}
+                  <div className="flex-1 overflow-y-auto pt-2 grid grid-cols-4 gap-2 no-scrollbar justify-items-center">
+                    {loadingStickers ? (
+                      <div className="col-span-4 flex flex-col items-center justify-center h-full gap-2 py-8">
+                        <span className="text-xs text-muted-foreground animate-pulse">Loading sticker packs...</span>
+                      </div>
+                    ) : stickerSets[activeSetIndex]?.stickers.length > 0 ? (
+                      stickerSets[activeSetIndex].stickers.map((st) => (
+                        <button
+                          key={st.file_id}
+                          type="button"
+                          onClick={() => {
+                            if (onSendSticker) {
+                              onSendSticker(st.file_id, st.rawUrl, replyingTo || undefined);
+                            }
+                            setReplyingTo(null);
+                            setShowStickerMenu(false);
+                          }}
+                          className="size-16 p-1 hover:bg-accent rounded-lg transition-colors flex items-center justify-center select-none"
+                        >
+                          {st.is_video ? (
+                            <video src={st.imageUrl} autoPlay loop muted playsInline className="w-full h-full object-contain pointer-events-none" />
+                          ) : (
+                            <img src={st.imageUrl} alt="sticker" className="w-full h-full object-contain pointer-events-none" />
+                          )}
+                        </button>
+                      ))
+                    ) : (
+                      <div className="col-span-4 flex flex-col items-center justify-center h-full text-xs text-muted-foreground py-8 text-center px-4">
+                        <span>No stickers found.</span>
+                        <span className="text-[11px] mt-1 opacity-70">Register pack via Telegram using:</span>
+                        <code className="bg-muted px-1.5 py-0.5 mt-1 rounded text-[10px]">/addss &lt;pack_name&gt;</code>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Reply preview bar */}
           {replyingTo && (
             <div className="flex items-center gap-2 mb-2 px-3 py-2 bg-muted/60 rounded-xl border-l-2 border-primary">
@@ -333,125 +586,175 @@ export function ChatConversationView({
             </div>
           )}
 
-          <div className="flex items-end gap-2">
-            {/* Attachment — camera (no save) + gallery */}
-            <div className="shrink-0 pb-1 relative">
-              {/* Hidden gallery input (desktop / manual pick) */}
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                ref={fileInputRef}
-                onChange={(e) => { setShowAttachMenu(false); handleFileChange(e); }}
-              />
-              {/* Attach options popup */}
-              {showAttachMenu && (
-                <div className="absolute bottom-14 left-0 bg-card border border-border rounded-2xl shadow-xl p-1.5 flex flex-col gap-0.5 z-50 min-w-[140px]">
+          <div className="flex items-center gap-2 w-full">
+            {/* Unified Input Capsule */}
+            <div className="flex-1 rounded-[24px] border border-border/80 bg-background dark:bg-secondary/40 shadow-inner flex items-center px-1.5 py-1 min-h-[44px] relative">
+              
+              {/* Sticker Picker Button (Smile) */}
+              {onSendSticker && !isRecording && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowStickerMenu(p => !p);
+                    setShowAttachMenu(false);
+                  }}
+                  className={cn(
+                    "p-2 hover:bg-muted/80 rounded-full shrink-0 text-muted-foreground transition-colors",
+                    showStickerMenu && "text-primary bg-primary/10"
+                  )}
+                  title="Sticker Menu"
+                >
+                  <Smile className="size-5.5" />
+                </button>
+              )}
+
+              {/* Text Input + Image Preview */}
+              <div className="flex-1 flex flex-col justify-center min-w-0">
+                {isRecording ? (
+                  <div className="flex items-center px-2 flex-1">
+                    <span className="inline-block size-2 rounded-full bg-red-500 animate-pulse mr-2.5 shrink-0" />
+                    <span className="text-sm text-muted-foreground flex-1">Recording…</span>
+                    <span className="text-sm tabular-nums text-red-500 font-medium mr-2">
+                      {`${Math.floor(recordingMs / 60000)}:${String(Math.floor((recordingMs % 60000) / 1000)).padStart(2, "0")}`}
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    {imageUrl && (
+                      <div className="px-2 pt-2 pb-1 relative">
+                        <div className="relative inline-block">
+                          <img src={imageUrl} alt="upload preview" className="h-14 rounded-md border border-border" />
+                          <button
+                            onClick={() => onImageChange && onImageChange(null)}
+                            className="absolute -top-1.5 -right-1.5 bg-destructive text-white rounded-full p-0.5 shadow-md"
+                          >
+                            <XIcon className="size-3" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    <Textarea
+                      ref={textareaRef}
+                      placeholder="Type a message"
+                      value={message}
+                      onChange={(e) => {
+                        onMessageChange(e.target.value);
+                        e.target.style.height = "auto";
+                        e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
+                      }}
+                      className="min-h-[36px] max-h-[120px] resize-none border-0 bg-transparent px-2.5 py-1.5 text-[15px] placeholder:text-muted-foreground/45 focus-visible:ring-0 focus-visible:ring-offset-0 focus:outline-none focus:ring-0 w-full overflow-y-auto no-scrollbar"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSend();
+                        }
+                      }}
+                      onPaste={(e) => {
+                        const items = e.clipboardData?.items;
+                        if (items) {
+                          for (let i = 0; i < items.length; i++) {
+                            if (items[i].type.indexOf("image") !== -1) {
+                              const file = items[i].getAsFile();
+                              if (file) {
+                                e.preventDefault();
+                                const reader = new FileReader();
+                                reader.onload = (event) => {
+                                  if (event.target?.result && typeof event.target.result === "string") {
+                                    if (onSendSticker) {
+                                      onSendSticker("emoji_kitchen", event.target.result, replyingTo || undefined);
+                                    }
+                                  }
+                                };
+                                reader.readAsDataURL(file);
+                              }
+                            }
+                          }
+                        }
+                      }}
+                      style={{ height: "36px" }}
+                    />
+                  </>
+                )}
+              </div>
+
+              {/* Attachment Button (Paperclip) */}
+              {!isRecording && (
+                <div className="shrink-0 relative flex items-center pr-1">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    ref={fileInputRef}
+                    onChange={(e) => { setShowAttachMenu(false); handleFileChange(e); }}
+                  />
+                  {showAttachMenu && (
+                    <div className="absolute bottom-14 right-0 bg-card border border-border rounded-2xl shadow-xl p-1.5 flex flex-col gap-0.5 z-50 min-w-[130px]">
+                      <button
+                        onClick={handleCameraCapture}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent text-sm text-left transition-colors w-full"
+                      >
+                        <span className="text-base">📷</span>
+                        <span>Camera</span>
+                      </button>
+                      <button
+                        onClick={() => { setShowAttachMenu(false); fileInputRef.current?.click(); }}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent text-sm text-left transition-colors w-full"
+                      >
+                        <span className="text-base">🖼️</span>
+                        <span>Gallery</span>
+                      </button>
+                    </div>
+                  )}
                   <button
-                    onClick={handleCameraCapture}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent text-sm text-left transition-colors"
+                    type="button"
+                    onClick={() => {
+                      setShowAttachMenu(p => !p);
+                      setShowStickerMenu(false);
+                    }}
+                    className={cn(
+                      "p-2 hover:bg-muted/80 rounded-full text-muted-foreground transition-colors",
+                      showAttachMenu && "text-primary bg-primary/10"
+                    )}
+                    title="Attach file"
                   >
-                    <span className="text-base">📷</span>
-                    <span>Camera</span>
-                  </button>
-                  <button
-                    onClick={() => { setShowAttachMenu(false); fileInputRef.current?.click(); }}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-accent text-sm text-left transition-colors"
-                  >
-                    <span className="text-base">🖼️</span>
-                    <span>Gallery</span>
+                    <PaperclipIcon className="size-5" />
                   </button>
                 </div>
               )}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => setShowAttachMenu(p => !p)}
-                className={`size-11 rounded-full border shadow-sm transition-all ${showAttachMenu ? "border-primary/50 bg-primary/5" : "border-border dark:border-input"}`}
-              >
-                <PaperclipIcon className="size-5 text-muted-foreground" />
-              </Button>
+
             </div>
 
-            {/* Text input + image preview OR recording indicator */}
-            {isRecording ? (
-              <div className="flex-1 rounded-2xl border border-red-400/50 bg-red-50/10 dark:bg-red-900/10 flex items-center px-4 min-h-[44px]">
-                <span className="inline-block size-2 rounded-full bg-red-500 animate-pulse mr-3 shrink-0" />
-                <span className="text-sm text-muted-foreground flex-1">Recording…</span>
-                <span className="text-sm tabular-nums text-red-500 font-medium">
-                  {`${Math.floor(recordingMs / 60000)}:${String(Math.floor((recordingMs % 60000) / 1000)).padStart(2, "0")}`}
-                </span>
-              </div>
-            ) : (
-              <div className="flex-1 rounded-2xl border border-border bg-card dark:bg-secondary overflow-hidden">
-                {imageUrl && (
-                  <div className="px-3 pt-2 relative">
-                    <div className="relative inline-block">
-                      <img src={imageUrl} alt="upload preview" className="h-14 rounded-md border border-border" />
-                      <button
-                        onClick={() => onImageChange && onImageChange(null)}
-                        className="absolute -top-1.5 -right-1.5 bg-destructive text-white rounded-full p-0.5 shadow-md"
-                      >
-                        <XIcon className="size-3" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-                <Textarea
-                  ref={textareaRef}
-                  placeholder="Message..."
-                  value={message}
-                  onChange={(e) => {
-                    onMessageChange(e.target.value);
-                    e.target.style.height = "auto";
-                    e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
-                  }}
-                  className="min-h-[44px] max-h-[120px] resize-none border-0 bg-transparent px-3 py-3 text-[16px] placeholder:text-muted-foreground/50 focus-visible:ring-0 focus-visible:ring-offset-0 overflow-y-auto"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSend();
-                    }
-                  }}
-                  style={{ height: "44px" }}
-                />
-              </div>
-            )}
-
-            {/* Mic / Stop button */}
-            {onVoiceSend && (
-              <div className="shrink-0 pb-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={isRecording ? stopRecording : startRecording}
-                  className={`size-11 rounded-full border shadow-sm transition-all ${
-                    isRecording
-                      ? "border-red-400/60 bg-red-50 dark:bg-red-900/20 text-red-500 hover:bg-red-100"
-                      : "border-border dark:border-input"
-                  }`}
-                  title={isRecording ? "Stop recording" : "Record voice"}
-                >
-                  {isRecording
-                    ? <StopCircleIcon className="size-5" />
-                    : <MicIcon className="size-5 text-muted-foreground" />}
-                </Button>
-              </div>
-            )}
-
-            {/* Send button (hidden while recording) */}
-            {!isRecording && (
-              <div className="shrink-0 pb-1">
+            {/* Floating Action Button (Mic/Send) */}
+            <div className="shrink-0">
+              {message.trim() || imageUrl || !onVoiceSend ? (
                 <Button
                   size="icon"
                   onClick={handleSend}
                   disabled={!message.trim() && !imageUrl}
-                  className="size-11 rounded-full shadow-sm"
+                  className="size-11 rounded-full shadow-md bg-primary hover:bg-primary/95 text-primary-foreground transition-all hover:scale-105 active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
+                  title="Send message"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
                 </Button>
-              </div>
-            )}
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={isRecording ? stopRecording : startRecording}
+                  className={cn(
+                    "size-11 rounded-full shadow-md transition-all flex items-center justify-center shrink-0",
+                    isRecording
+                      ? "border-red-400/60 bg-red-50 dark:bg-red-950/40 text-red-500 hover:bg-red-100"
+                      : "border border-border dark:border-input bg-background dark:bg-[#1e2d3b] text-muted-foreground hover:bg-accent"
+                  )}
+                  title={isRecording ? "Stop recording" : "Record voice"}
+                >
+                  {isRecording
+                    ? <StopCircleIcon className="size-5 text-red-500 animate-pulse" />
+                    : <MicIcon className="size-5 text-muted-foreground" />}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>

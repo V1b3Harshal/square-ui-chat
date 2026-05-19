@@ -5,7 +5,7 @@ export const runtime = "edge";
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { sessionId, type, content, imageUrl, replyTo, messageId, userName, targetId, emoji, audioBase64, mimeType } = body;
+    const { sessionId, type, content, imageUrl, replyTo, messageId, userName, targetId, emoji, audioBase64, mimeType, fileId } = body;
 
     if (!sessionId) return new Response("Missing sessionId", { status: 400 });
 
@@ -41,6 +41,64 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
+    // ── STICKER ──
+    if (type === "sticker") {
+      const active = await redis.get("ghost:active");
+      const activeId = parseRedisJson(active)?.sessionId;
+
+      if (activeId !== sessionId) {
+        return Response.json({ success: false, reason: "not_active" });
+      }
+
+      if (!fileId) return Response.json({ success: false, reason: "missing_file_id" });
+
+      const tgReplyToId = replyTo?.id ? await redis.get<string>(`ghost:webmap:${sessionId}:${replyTo.id}`) : null;
+      let tgResponse;
+
+      if (fileId.startsWith("data:")) {
+        const mimeMatch = fileId.match(/data:([^;]+);base64,(.+)/);
+        if (mimeMatch) {
+          const [, mime, b64] = mimeMatch;
+          const ext = mime.split("/")[1] || "webp";
+          const blob = b64ToBlob(b64, mime);
+          const form = new FormData();
+          form.append("chat_id", CHAT_ID);
+          form.append("photo", blob, `sticker.${ext}`);
+          if (tgReplyToId) form.append("reply_to_message_id", tgReplyToId);
+          tgResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
+            method: "POST", body: form,
+          });
+        }
+      } else {
+        const isUrl = fileId.startsWith("http") || fileId.includes("/");
+        const endpoint = isUrl ? "sendPhoto" : "sendSticker";
+        const payloadKey = isUrl ? "photo" : "sticker";
+
+        tgResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${endpoint}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ 
+            chat_id: CHAT_ID, 
+            [payloadKey]: fileId,
+            ...(tgReplyToId ? { reply_to_message_id: Number(tgReplyToId) } : {})
+          }),
+        });
+      }
+
+      if (tgResponse?.ok) {
+        const tgData = await tgResponse.json();
+        const tgMsgId = tgData.result?.message_id;
+        const webId = messageId || crypto.randomUUID();
+        if (tgMsgId) {
+          await redis.set(`ghost:tgmap:${sessionId}:${tgMsgId}`,
+            JSON.stringify({ webId, content: "[Sticker]", sender: "user" }), { ex: 3600 });
+          await redis.set(`ghost:webmap:${sessionId}:${webId}`, tgMsgId, { ex: 3600 });
+        }
+      }
+
+      return Response.json({ success: true });
+    }
+
     // ── VOICE ──
     if (type === "voice") {
       const active = await redis.get("ghost:active");
@@ -55,9 +113,13 @@ export async function POST(req: Request) {
       const ext = (mimeType || "audio/webm").includes("ogg") ? "ogg" : "webm";
       const blob = new Blob([bytes], { type: mimeType || "audio/webm" });
 
+      const tgReplyToId = replyTo?.id ? await redis.get<string>(`ghost:webmap:${sessionId}:${replyTo.id}`) : null;
       const form = new FormData();
       form.append("chat_id", CHAT_ID);
       form.append("voice", blob, `voice.${ext}`);
+      if (tgReplyToId) {
+        form.append("reply_to_message_id", tgReplyToId);
+      }
 
       const tgRes = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendVoice`, {
         method: "POST", body: form,
@@ -91,6 +153,7 @@ export async function POST(req: Request) {
         text = `> ${replyTo.content.slice(0, 100)}${replyTo.content.length > 100 ? "…" : ""}\n\n${content || "[Image]"}`;
       }
 
+      const tgReplyToId = replyTo?.id ? await redis.get<string>(`ghost:webmap:${sessionId}:${replyTo.id}`) : null;
       let tgResponse;
       if (imageUrl?.startsWith("data:")) {
         // Upload image
@@ -103,6 +166,7 @@ export async function POST(req: Request) {
           form.append("chat_id", CHAT_ID);
           form.append("photo", blob, `photo.${ext}`);
           if (text) form.append("caption", text);
+          if (tgReplyToId) form.append("reply_to_message_id", tgReplyToId);
           tgResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
             method: "POST", body: form,
           });
@@ -112,7 +176,11 @@ export async function POST(req: Request) {
         tgResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: CHAT_ID, text }),
+          body: JSON.stringify({ 
+            chat_id: CHAT_ID, 
+            text,
+            ...(tgReplyToId ? { reply_to_message_id: Number(tgReplyToId) } : {})
+          }),
         });
       }
 

@@ -79,9 +79,6 @@ export function ChatSidebar({ userName = "User" }: { userName?: string }) {
               <Logo className="size-6" />
               <span className="font-semibold text-sm">Hprime AI</span>
               <div className="ml-auto flex items-center gap-1.5">
-                <div className="size-5 rounded-full bg-primary flex items-center justify-center text-[10px] font-bold text-primary-foreground">
-                  {userName.charAt(0).toUpperCase()}
-                </div>
                 <ChevronDownIcon className="size-3" />
               </div>
             </Button>
@@ -103,10 +100,7 @@ export function ChatSidebar({ userName = "User" }: { userName?: string }) {
               );
             })}
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="gap-2">
-              <div className="size-4 rounded-full bg-primary flex items-center justify-center text-[8px] font-bold text-primary-foreground">
-                {userName.charAt(0).toUpperCase()}
-              </div>
+            <DropdownMenuItem className="gap-2 justify-center font-medium bg-muted/40">
               <span>{userName}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
