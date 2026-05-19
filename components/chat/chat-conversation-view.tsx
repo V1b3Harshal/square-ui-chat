@@ -3,7 +3,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon } from "lucide-react";
+import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon, Sticker, Keyboard } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ChatMessage } from "./chat-message";
 import { cn } from "@/lib/utils";
@@ -281,6 +281,12 @@ export function ChatConversationView({
     if (!message.trim() && !imageUrl) return;
     onSend(message, replyingTo || undefined);
     setReplyingTo(null);
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.style.height = "auto";
+      }
+    }, 50);
   };
 
   const handleScrollToMessage = (id: string) => {
@@ -411,6 +417,10 @@ export function ChatConversationView({
         {/* Absolute Scrollable Container */}
         <div
           ref={scrollRef}
+          onClick={() => {
+            setShowStickerMenu(false);
+            textareaRef.current?.blur();
+          }}
           className="absolute inset-0 overflow-y-auto z-10 bg-transparent"
         >
           <div className="min-h-full flex flex-col justify-end relative">
@@ -466,118 +476,7 @@ export function ChatConversationView({
               </div>
             </div>
           )}
-          
-          {/* Unified Emoji & Sticker Picker Menu */}
-          {showStickerMenu && (
-            <div className="absolute bottom-16 left-0 right-0 bg-card border border-border rounded-2xl shadow-xl p-3.5 z-50 flex flex-col h-[300px] animate-in fade-in slide-in-from-bottom-3 duration-200">
-              {/* Main Tab Switcher */}
-              <div className="flex border-b border-border pb-2 mb-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setPickerTab("emojis")}
-                  className={cn(
-                    "flex-1 py-1 text-center text-xs font-bold transition-all border-b-2",
-                    pickerTab === "emojis"
-                      ? "border-primary text-primary"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Emojis
-                </button>
-                {onSendSticker && (
-                  <button
-                    type="button"
-                    onClick={() => setPickerTab("stickers")}
-                    className={cn(
-                      "flex-1 py-1 text-center text-xs font-bold transition-all border-b-2",
-                      pickerTab === "stickers"
-                        ? "border-primary text-primary"
-                        : "border-transparent text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    Stickers
-                  </button>
-                )}
-              </div>
 
-              {pickerTab === "emojis" ? (
-                /* Emoji Picker Grid */
-                <div className="flex-1 overflow-y-auto grid grid-cols-8 gap-2.5 no-scrollbar justify-items-center py-1">
-                  {EMOJIS.map((emo) => (
-                    <button
-                      key={emo}
-                      type="button"
-                      onClick={() => {
-                        onMessageChange(message + emo);
-                        textareaRef.current?.focus();
-                      }}
-                      className="text-2xl hover:scale-125 active:scale-95 transition-transform select-none leading-none flex items-center justify-center p-1 rounded hover:bg-accent"
-                    >
-                      {emo}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                /* Sticker Picker Grid */
-                <div className="flex-1 flex flex-col min-h-0">
-                  {/* Sticker Sets Header */}
-                  <div className="flex gap-1.5 overflow-x-auto pb-2 border-b border-border/60 no-scrollbar shrink-0">
-                    {stickerSets.map((set, idx) => (
-                      <button
-                        key={set.name}
-                        type="button"
-                        onClick={() => setActiveSetIndex(idx)}
-                        className={cn(
-                          "px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors",
-                          activeSetIndex === idx
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-muted text-muted-foreground hover:bg-accent"
-                        )}
-                      >
-                        {set.title}
-                      </button>
-                    ))}
-                  </div>
-                  
-                  {/* Grid of stickers */}
-                  <div className="flex-1 overflow-y-auto pt-2 grid grid-cols-4 gap-2 no-scrollbar justify-items-center">
-                    {loadingStickers ? (
-                      <div className="col-span-4 flex flex-col items-center justify-center h-full gap-2 py-8">
-                        <span className="text-xs text-muted-foreground animate-pulse">Loading sticker packs...</span>
-                      </div>
-                    ) : stickerSets[activeSetIndex]?.stickers.length > 0 ? (
-                      stickerSets[activeSetIndex].stickers.map((st) => (
-                        <button
-                          key={st.file_id}
-                          type="button"
-                          onClick={() => {
-                            if (onSendSticker) {
-                              onSendSticker(st.file_id, st.rawUrl, replyingTo || undefined);
-                            }
-                            setReplyingTo(null);
-                            setShowStickerMenu(false);
-                          }}
-                          className="size-16 p-1 hover:bg-accent rounded-lg transition-colors flex items-center justify-center select-none"
-                        >
-                          {st.is_video ? (
-                            <video src={st.imageUrl} autoPlay loop muted playsInline className="w-full h-full object-contain pointer-events-none" />
-                          ) : (
-                            <img src={st.imageUrl} alt="sticker" className="w-full h-full object-contain pointer-events-none" />
-                          )}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="col-span-4 flex flex-col items-center justify-center h-full text-xs text-muted-foreground py-8 text-center px-4">
-                        <span>No stickers found.</span>
-                        <span className="text-[11px] mt-1 opacity-70">Register pack via Telegram using:</span>
-                        <code className="bg-muted px-1.5 py-0.5 mt-1 rounded text-[10px]">/addss &lt;pack_name&gt;</code>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
 
           {/* Reply preview bar */}
           {replyingTo && (
@@ -603,21 +502,31 @@ export function ChatConversationView({
             {/* Unified Input Capsule */}
             <div className="flex-1 rounded-[24px] border border-border/80 bg-background dark:bg-secondary/40 shadow-inner flex items-center px-1.5 py-1 min-h-[44px] relative">
               
-              {/* Sticker Picker Button (Smile) */}
+              {/* Sticker Picker Button (Sticker/Keyboard toggle) */}
               {onSendSticker && !isRecording && (
                 <button
                   type="button"
                   onClick={() => {
-                    setShowStickerMenu(p => !p);
+                    if (showStickerMenu) {
+                      setShowStickerMenu(false);
+                      textareaRef.current?.focus();
+                    } else {
+                      textareaRef.current?.blur();
+                      setShowStickerMenu(true);
+                    }
                     setShowAttachMenu(false);
                   }}
                   className={cn(
                     "p-2 hover:bg-muted/80 rounded-full shrink-0 text-muted-foreground transition-colors",
                     showStickerMenu && "text-primary bg-primary/10"
                   )}
-                  title="Sticker Menu"
+                  title={showStickerMenu ? "Show Keyboard" : "Sticker Menu"}
                 >
-                  <Smile className="size-5.5" />
+                  {showStickerMenu ? (
+                    <Keyboard className="size-5.5" />
+                  ) : (
+                    <Sticker className="size-5.5" />
+                  )}
                 </button>
               )}
 
@@ -650,8 +559,12 @@ export function ChatConversationView({
                       ref={textareaRef}
                       placeholder="Type a message"
                       value={message}
+                      onFocus={() => {
+                        setShowStickerMenu(false);
+                      }}
                       onChange={(e) => {
                         onMessageChange(e.target.value);
+                        if (showStickerMenu) setShowStickerMenu(false);
                         e.target.style.height = "auto";
                         e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
                       }}
@@ -771,6 +684,118 @@ export function ChatConversationView({
           </div>
         </div>
       </div>
+
+      {/* ── Unified Emoji & Sticker Picker Menu (statically positioned at bottom like software keyboard) ── */}
+      {showStickerMenu && (
+        <div className="w-full border-t border-border bg-card p-3.5 shrink-0 flex flex-col h-[280px] animate-in slide-in-from-bottom duration-250 ease-out z-10 relative">
+          {/* Main Tab Switcher */}
+          <div className="flex border-b border-border pb-2 mb-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPickerTab("emojis")}
+              className={cn(
+                "flex-1 py-1 text-center text-xs font-bold transition-all border-b-2",
+                pickerTab === "emojis"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Emojis
+            </button>
+            {onSendSticker && (
+              <button
+                type="button"
+                onClick={() => setPickerTab("stickers")}
+                className={cn(
+                  "flex-1 py-1 text-center text-xs font-bold transition-all border-b-2",
+                  pickerTab === "stickers"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Stickers
+              </button>
+            )}
+          </div>
+
+          {pickerTab === "emojis" ? (
+            /* Emoji Picker Grid */
+            <div className="flex-1 overflow-y-auto grid grid-cols-8 gap-2.5 no-scrollbar justify-items-center py-1">
+              {EMOJIS.map((emo) => (
+                <button
+                  key={emo}
+                  type="button"
+                  onClick={() => {
+                    onMessageChange(message + emo);
+                    textareaRef.current?.focus();
+                  }}
+                  className="text-2xl hover:scale-125 active:scale-95 transition-transform select-none leading-none flex items-center justify-center p-1 rounded hover:bg-accent"
+                >
+                  {emo}
+                </button>
+              ))}
+            </div>
+          ) : (
+            /* Sticker Picker Grid */
+            <div className="flex-1 flex flex-col min-h-0">
+              {/* Sticker Sets Header */}
+              <div className="flex gap-1.5 overflow-x-auto pb-2 border-b border-border/60 no-scrollbar shrink-0">
+                {stickerSets.map((set, idx) => (
+                  <button
+                    key={set.name}
+                    type="button"
+                    onClick={() => setActiveSetIndex(idx)}
+                    className={cn(
+                      "px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors",
+                      activeSetIndex === idx
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground hover:bg-accent"
+                    )}
+                  >
+                    {set.title}
+                  </button>
+                ))}
+              </div>
+              
+              {/* Grid of stickers */}
+              <div className="flex-1 overflow-y-auto pt-2 grid grid-cols-4 gap-2 no-scrollbar justify-items-center">
+                {loadingStickers ? (
+                  <div className="col-span-4 flex flex-col items-center justify-center h-full gap-2 py-8">
+                    <span className="text-xs text-muted-foreground animate-pulse">Loading sticker packs...</span>
+                  </div>
+                ) : stickerSets[activeSetIndex]?.stickers.length > 0 ? (
+                  stickerSets[activeSetIndex].stickers.map((st) => (
+                    <button
+                      key={st.file_id}
+                      type="button"
+                      onClick={() => {
+                        if (onSendSticker) {
+                          onSendSticker(st.file_id, st.rawUrl, replyingTo || undefined);
+                        }
+                        setReplyingTo(null);
+                        setShowStickerMenu(false);
+                      }}
+                      className="size-16 p-1 hover:bg-accent rounded-lg transition-colors flex items-center justify-center select-none"
+                    >
+                      {st.is_video ? (
+                        <video src={st.imageUrl} autoPlay loop muted playsInline className="w-full h-full object-contain pointer-events-none" />
+                      ) : (
+                        <img src={st.imageUrl} alt="sticker" className="w-full h-full object-contain pointer-events-none" />
+                      )}
+                    </button>
+                  ))
+                ) : (
+                  <div className="col-span-4 flex flex-col items-center justify-center h-full text-xs text-muted-foreground py-8 text-center px-4">
+                    <span>No stickers found.</span>
+                    <span className="text-[11px] mt-1 opacity-70">Register pack via Telegram using:</span>
+                    <code className="bg-muted px-1.5 py-0.5 mt-1 rounded text-[10px]">/addss &lt;pack_name&gt;</code>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
