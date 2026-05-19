@@ -3,7 +3,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile } from "lucide-react";
+import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ChatMessage } from "./chat-message";
 import { cn } from "@/lib/utils";
@@ -112,6 +112,7 @@ interface ChatConversationViewProps {
   timerEndsAt?: number | null;
   adminLastSeen?: number | null;
   killedReason?: string | null;
+  onMenuClick?: () => void;
 }
 
 export function ChatConversationView({
@@ -129,6 +130,7 @@ export function ChatConversationView({
   timerEndsAt,
   adminLastSeen,
   killedReason,
+  onMenuClick,
 }: ChatConversationViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);  // gallery only (desktop)
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -320,28 +322,39 @@ export function ChatConversationView({
       {/* ── Header bar ── */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 sticky top-0 z-50 bg-background/80 backdrop-blur-md shadow-sm">
         {/* Admin online status */}
-        <div className="flex-1">
+        <div className="flex-1 flex items-center gap-2">
+          {onMenuClick && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onMenuClick}
+              className="md:hidden size-9 rounded-full bg-secondary/50 flex items-center justify-center shrink-0"
+              title="Open menu"
+            >
+              <MenuIcon className="size-5 text-muted-foreground" />
+            </Button>
+          )}
           {adminLastSeen && (
             <div className="flex items-center gap-1.5">
               {Date.now() - adminLastSeen < 30000 ? (
-                <><span className="size-2 rounded-full bg-emerald-500 animate-pulse" /><span className="text-xs text-muted-foreground">online</span></>
+                <><span className="size-2 rounded-full bg-emerald-500 animate-pulse" /><span className="text-xs text-muted-foreground font-medium">online</span></>
               ) : (
-                <><span className="size-2 rounded-full bg-muted-foreground/40" /><span className="text-xs text-muted-foreground">{formatLastSeen(adminLastSeen)}</span></>
+                <><span className="size-2 rounded-full bg-muted-foreground/40" /><span className="text-xs text-muted-foreground font-medium">{formatLastSeen(adminLastSeen)}</span></>
               )}
             </div>
           )}
         </div>
         {/* Timer countdown pill */}
         {timeLeft !== null && timeLeft > 0 && (
-          <div className="text-xs font-mono px-2 py-1 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20">
+          <div className="text-xs font-mono px-2 py-1 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold shrink-0">
             ⏱ {formatTime(timeLeft)}
           </div>
         )}
-        <div className="flex-1 flex justify-end items-center gap-1">
-          <div className="hidden md:flex items-center gap-1 mr-1">
-            <Button variant="ghost" size="icon-sm" asChild>
+        <div className="flex-1 flex justify-end items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
+            <Button variant="ghost" size="icon" asChild className="size-9 rounded-full bg-secondary/50 flex items-center justify-center shrink-0">
               <a href="https://github.com" target="_blank" rel="noreferrer">
-                <Github className="size-4" />
+                <Github className="size-4 text-muted-foreground" />
               </a>
             </Button>
             <ThemeToggle />

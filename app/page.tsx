@@ -17,6 +17,7 @@ export default function ChatPage() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(true);
   const [userName, setUserName] = useState("User");
+  const [isConversationStarted, setIsConversationStarted] = useState(false);
 
   useEffect(() => {
     if (!isGhostMode || !sessionId) return;
@@ -54,7 +55,7 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="flex flex-col h-[100dvh] overflow-hidden bg-background">
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-background">
       {showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
       
       <div className="flex flex-1 overflow-hidden">
@@ -72,23 +73,24 @@ export default function ChatPage() {
         </Sheet>
 
         <div className="flex flex-1 flex-col overflow-hidden relative">
-          <div className="flex md:hidden items-center justify-between border-b border-border px-4 h-14 bg-background z-20">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setSidebarOpen(true)}
-            >
-              <MenuIcon className="size-5" />
-            </Button>
-
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon-sm">
-                <Github className="size-4" />
+          {!isConversationStarted && (
+            <div className="flex md:hidden items-center justify-between border-b border-border px-4 h-14 bg-background z-20">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setSidebarOpen(true)}
+              >
+                <MenuIcon className="size-5" />
               </Button>
-              <ThemeToggle />
-            </div>
-          </div>
 
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="icon-sm">
+                  <Github className="size-4" />
+                </Button>
+                <ThemeToggle />
+              </div>
+            </div>
+          )}
 
           <div className="flex-1 overflow-hidden relative">
             <GridPattern className="pointer-events-none" />
@@ -100,6 +102,9 @@ export default function ChatPage() {
                 userName={userName}
                 onEndSession={handleEndSession}  
                 onActivateGhost={handleGhostActivated}
+                isConversationStarted={isConversationStarted}
+                onConversationStartedChange={setIsConversationStarted}
+                onMenuClick={() => setSidebarOpen(true)}
               />
             </div>
           </div>

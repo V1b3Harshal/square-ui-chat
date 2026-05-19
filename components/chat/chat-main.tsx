@@ -38,14 +38,34 @@ interface ChatMainProps {
   userName?: string;
   onEndSession?: () => void;
   onActivateGhost?: (id: string) => void;
+  isConversationStarted?: boolean;
+  onConversationStartedChange?: (started: boolean) => void;
+  onMenuClick?: () => void;
 }
 
-export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSession, onActivateGhost }: ChatMainProps = {}) {
+export function ChatMain({ 
+  isGhostMode, 
+  sessionId, 
+  userName = "User", 
+  onEndSession, 
+  onActivateGhost,
+  isConversationStarted: isConversationStartedProp,
+  onConversationStartedChange,
+  onMenuClick
+}: ChatMainProps = {}) {
   const [message, setMessage] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState("fast");
   const [selectedModel, setSelectedModel] = useState("hprime-3");
-  const [isConversationStarted, setIsConversationStarted] = useState(false);
+  
+  const [localStarted, setLocalStarted] = useState(false);
+  const isConversationStarted = isConversationStartedProp ?? localStarted;
+  
+  const setStarted = (val: boolean) => {
+    setLocalStarted(val);
+    if (onConversationStartedChange) onConversationStartedChange(val);
+  };
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null);
   const [adminLastSeen, setAdminLastSeen] = useState<number | null>(null);
@@ -319,7 +339,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
         if (response.ok) {
           const data = await response.json();
           onActivateGhost(data.sessionId);
-          setIsConversationStarted(true);
+          setStarted(true);
           // Send first message
           await fetch("/api/notify", {
             method: "POST",
@@ -351,7 +371,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
     }
 
     // Non-ghost AI mode
-    setIsConversationStarted(true);
+    setStarted(true);
     streamAIResponse(message, []);
     setMessage("");
     setImageUrl(null);
@@ -379,7 +399,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
       }
     }
 
-    setIsConversationStarted(false);
+    setStarted(false);
     setMessages([]);
     setMessage("");
     setImageUrl(null);
@@ -429,6 +449,7 @@ export function ChatMain({ isGhostMode, sessionId, userName = "User", onEndSessi
           killedReason={killedReason}
           onVoiceSend={isGhostMode ? handleVoiceSend : undefined}
           onExpire={handleExpire}
+          onMenuClick={onMenuClick}
         />
       ) : (
         <ChatWelcomeScreen
