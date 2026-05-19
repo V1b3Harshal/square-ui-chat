@@ -92,8 +92,8 @@ if (fb.useMemory) {
   console.log("[Redis] Using Upstash Redis (will fallback to memory if quota exceeded).");
 }
 
-export const redis = new Proxy({} as any, {
-  get(_target, prop) {
+const _handler = {
+  get(_target: any, prop: string | symbol) {
     return async (...args: any[]) => {
       if (fb.useMemory) {
         return (memory as any)[prop](...args);
@@ -115,7 +115,17 @@ export const redis = new Proxy({} as any, {
       }
     };
   },
-});
+};
+
+export const redis: {
+  get<TData = unknown>(key: string): Promise<TData | null>;
+  set(key: string, value: unknown, opts?: { ex?: number; px?: number }): Promise<"OK" | null>;
+  del(...keys: string[]): Promise<number>;
+  lrange<TData = unknown>(key: string, start: number, stop: number): Promise<TData[]>;
+  rpush<TData = unknown>(key: string, ...values: TData[]): Promise<number>;
+  expire(key: string, seconds: number): Promise<number>;
+  ping(): Promise<"PONG">;
+} = new Proxy({} as any, _handler);
 
 export function parseRedisJson(value: unknown): any {
   if (value == null) return null;
