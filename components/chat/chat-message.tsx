@@ -487,7 +487,9 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
           isUser ? "order-first" : ""
         )}>
           {onReply && (
-            <button onClick={() => onReply(message)}
+            <button
+              onClick={() => onReply(message)}
+              onMouseDown={(e) => e.preventDefault()}
               className="p-1.5 rounded-full hover:bg-accent transition-colors"
               title="Reply"
             >
@@ -501,6 +503,7 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                   setShowReactionMenu(p => !p);
                   setShowExtendedReactions(false);
                 }}
+                onMouseDown={(e) => e.preventDefault()}
                 className="p-1.5 rounded-full hover:bg-accent transition-colors"
                 title="React"
               >
@@ -520,6 +523,7 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                           <span className="text-[11px] font-semibold text-muted-foreground">Reactions</span>
                           <button 
                             onClick={() => setShowExtendedReactions(false)}
+                            onMouseDown={(e) => e.preventDefault()}
                             className="text-[10px] text-primary hover:underline font-medium"
                           >
                             Back
@@ -534,6 +538,7 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                                 setShowReactionMenu(false);
                                 setShowExtendedReactions(false);
                               }}
+                              onMouseDown={(e) => e.preventDefault()}
                               className="text-lg hover:scale-125 transition-transform p-1 leading-none select-none flex items-center justify-center rounded hover:bg-accent"
                             >
                               {emoji}
@@ -550,6 +555,7 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                               onReaction(message.id, message.reaction === emoji ? null : emoji);
                               setShowReactionMenu(false);
                             }}
+                            onMouseDown={(e) => e.preventDefault()}
                             className="text-lg hover:scale-125 transition-transform px-1 leading-none select-none"
                           >
                             {emoji}
@@ -557,6 +563,7 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
                         ))}
                         <button
                           onClick={() => setShowExtendedReactions(true)}
+                          onMouseDown={(e) => e.preventDefault()}
                           className="text-base hover:scale-125 transition-transform px-1.5 leading-none select-none text-muted-foreground hover:text-foreground font-bold"
                           title="More emojis"
                         >

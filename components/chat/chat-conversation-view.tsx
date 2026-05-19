@@ -487,7 +487,9 @@ export function ChatConversationView({
                       onSendSticker(st.file_id, st.rawUrl, replyingTo || undefined);
                       setReplyingTo(null);
                       onMessageChange("");
+                      setTimeout(() => textareaRef.current?.focus(), 50);
                     }}
+                    onMouseDown={(e) => e.preventDefault()}
                     className="size-14 shrink-0 p-1 hover:bg-accent rounded-xl transition-all hover:scale-105 active:scale-95 flex items-center justify-center select-none"
                   >
                     {st.is_video ? (
@@ -514,7 +516,11 @@ export function ChatConversationView({
                 </p>
               </div>
               <button
-                onClick={() => setReplyingTo(null)}
+                onClick={() => {
+                  setReplyingTo(null);
+                  setTimeout(() => textareaRef.current?.focus(), 50);
+                }}
+                onMouseDown={(e) => e.preventDefault()}
                 className="p-1 rounded-full hover:bg-accent shrink-0"
               >
                 <XIcon className="size-3.5 text-muted-foreground" />
