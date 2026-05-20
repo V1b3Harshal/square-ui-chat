@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { ChatWelcomeScreen } from "./chat-welcome-screen";
 import { ChatConversationView } from "./chat-conversation-view";
+import { CallModal } from "./call-modal";
 
 interface ReplyTo {
   id: string;
@@ -73,6 +73,12 @@ export function ChatMain({
   const [killedReason, setKilledReason] = useState<string | null>(null);
   const [statusInfo, setStatusInfo] = useState<{ text: string; endsAt: number } | null>(null);
   const [statusMsgCount, setStatusMsgCount] = useState<number>(0);
+  const [callInfo, setCallInfo] = useState<{
+    roomName: string;
+    type: "audio" | "video";
+    status: "ringing" | "active" | "ended";
+    initiatedBy: "user" | "admin";
+  } | null>(null);
 
   // Ghost mode states
   const onEndSessionRef = useRef(onEndSession);
@@ -132,6 +138,7 @@ export function ChatMain({
         if (data.timerInfo?.endsAt === null) setTimerEndsAt(null);
         if (data.statusInfo !== undefined) setStatusInfo(data.statusInfo);
         if (data.statusMsgCount !== undefined) setStatusMsgCount(data.statusMsgCount);
+        if (data.callInfo !== undefined) setCallInfo(data.callInfo);
 
         if (data.messages && data.messages.length > 0) {
           const events = data.messages.map((m: any) => typeof m === "string" ? JSON.parse(m) : m);
@@ -275,6 +282,29 @@ export function ChatMain({
           })
         });
       } catch {}
+    }
+  };
+
+  const handleInitiateCall = async (type: "audio" | "video") => {
+    if (!sessionId) return;
+    try {
+      const res = await fetch("/api/call/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "initiate",
+          sessionId,
+          type
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.callInfo) {
+          setCallInfo(data.callInfo);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to initiate call:", err);
     }
   };
 
@@ -477,22 +507,18 @@ export function ChatMain({
     
     const msgId = Date.now().toString();
     
-    if (isGhostMode) {
-      sendGhostMessage(content, imageUrl, replyTo, msgId);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: msgId,
-          content,
-          imageUrl: imageUrl || undefined,
-          sender: "user",
-          timestamp: new Date(),
-          replyTo,
-        }
-      ]);
-    } else {
-      streamAIResponse(content, messages);
-    }
+    sendGhostMessage(content, imageUrl, replyTo, msgId);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: msgId,
+        content,
+        imageUrl: imageUrl || undefined,
+        sender: "user",
+        timestamp: new Date(),
+        replyTo,
+      }
+    ]);
     
     setMessage("");
     setImageUrl(null);
@@ -501,39 +527,31 @@ export function ChatMain({
   return (
     <>
       <audio id="ghost-meme-player" style={{ display: "none" }} preload="auto" />
-      {isConversationStarted ? (
-        <ChatConversationView
-          messages={messages}
-          message={message}
-          onMessageChange={setMessage}
-          onSend={handleSendMessage}
-          onSendSticker={isGhostMode ? handleSendSticker : undefined}
-          onReset={handleReset}
-          imageUrl={imageUrl}
-          onImageChange={setImageUrl}
-          onReaction={handleReaction}
-          timerEndsAt={timerEndsAt}
-          adminLastSeen={adminLastSeen}
-          killedReason={killedReason}
-          onVoiceSend={isGhostMode ? handleVoiceSend : undefined}
-          onExpire={handleExpire}
-          onMenuClick={onMenuClick}
-          statusInfo={statusInfo}
-          statusMsgCount={statusMsgCount}
-        />
-      ) : (
-        <ChatWelcomeScreen
-          message={message}
-          onMessageChange={setMessage}
-          onSend={handleSend}
-          selectedMode={selectedMode}
-          onModeChange={setSelectedMode}
-          selectedModel={selectedModel}
-          onModelChange={setSelectedModel}
-          imageUrl={imageUrl}
-          onImageChange={setImageUrl}
-        />
-      )}
+      <ChatConversationView
+        messages={messages}
+        message={message}
+        onMessageChange={setMessage}
+        onSend={handleSendMessage}
+        onSendSticker={handleSendSticker}
+        onReset={handleReset}
+        imageUrl={imageUrl}
+        onImageChange={setImageUrl}
+        onReaction={handleReaction}
+        timerEndsAt={timerEndsAt}
+        adminLastSeen={adminLastSeen}
+        killedReason={killedReason}
+        onVoiceSend={handleVoiceSend}
+        onExpire={handleExpire}
+        onMenuClick={onMenuClick}
+        statusInfo={statusInfo}
+        statusMsgCount={statusMsgCount}
+        onInitiateCall={handleInitiateCall}
+      />
+      <CallModal
+        sessionId={sessionId || ""}
+        callInfo={callInfo}
+        onClose={() => setCallInfo(null)}
+      />
     </>
   );
 }

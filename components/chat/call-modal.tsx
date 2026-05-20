@@ -1,0 +1,237 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Phone, PhoneOff, Video, Shield, Loader2 } from "lucide-react";
+import { AudioSynth } from "@/lib/audio-synth";
+import { CallConference } from "./call-conference";
+
+interface CallModalProps {
+  sessionId: string;
+  callInfo: {
+    roomName: string;
+    type: "audio" | "video";
+    status: "ringing" | "active" | "ended";
+    initiatedBy: "user" | "admin";
+  } | null;
+  onClose: () => void;
+}
+
+export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
+  const [token, setToken] = useState<string>("");
+  const [loadingToken, setLoadingToken] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Play ringing tones when call is in ringing state
+  useEffect(() => {
+    if (!callInfo) {
+      AudioSynth.stopRinging();
+      return;
+    }
+
+    if (callInfo.status === "ringing") {
+      AudioSynth.startRinging();
+    } else {
+      AudioSynth.stopRinging();
+    }
+
+    return () => {
+      AudioSynth.stopRinging();
+    };
+  }, [callInfo]);
+
+  useEffect(() => {
+    if (!callInfo || callInfo.status !== "active") {
+      setToken("");
+      return;
+    }
+
+    const roomName = callInfo.roomName;
+
+    async function fetchCallToken() {
+      try {
+        setLoadingToken(true);
+        setError(null);
+        
+        // Fetch LiveKit Access Token as User
+        const res = await fetch(`/api/call/token?room=${roomName}&username=User`);
+        if (!res.ok) {
+          const data = await res.json();
+          throw new Error(data.error || "Failed to retrieve access token");
+        }
+        
+        const data = await res.json();
+        setToken(data.token);
+      } catch (err: any) {
+        console.error("Call token retrieval failed:", err);
+        setError(err.message || "Failed to join live media session.");
+      } finally {
+        setLoadingToken(false);
+      }
+    }
+
+    fetchCallToken();
+  }, [callInfo]);
+
+  if (!callInfo) return null;
+
+  const isRinging = callInfo.status === "ringing";
+  const isInbound = callInfo.initiatedBy === "admin";
+  const isOutbound = callInfo.initiatedBy === "user";
+  const isActive = callInfo.status === "active";
+
+  // Actions
+  const handleAnswer = async () => {
+    AudioSynth.stopRinging();
+    try {
+      const res = await fetch("/api/call/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "answer",
+          sessionId,
+        }),
+      });
+      if (!res.ok) {
+        throw new Error("Answer action failed");
+      }
+    } catch (err) {
+      console.error("Failed to answer call:", err);
+    }
+  };
+
+  const handleDecline = async () => {
+    AudioSynth.stopRinging();
+    AudioSynth.playCallEnd();
+    try {
+      await fetch("/api/call/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "decline",
+          sessionId,
+        }),
+      });
+    } catch (err) {
+      console.error("Failed to decline call:", err);
+    }
+    onClose();
+  };
+
+  const handleHangup = async () => {
+    AudioSynth.stopRinging();
+    AudioSynth.playCallEnd();
+    try {
+      await fetch("/api/call/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "hangup",
+          sessionId,
+        }),
+      });
+    } catch (err) {
+      console.error("Failed to hangup call:", err);
+    }
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-all duration-300 animate-in fade-in">
+      <div className="w-full max-w-xl bg-slate-900 border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col relative aspect-video min-h-[360px]">
+        
+        {/* RENDER INCOMING CALL STATE (INBOUND RINGING) */}
+        {isRinging && isInbound && (
+          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 via-slate-900 to-emerald-950/20">
+            {/* Pulsating animation wrapper */}
+            <div className="relative mb-6">
+              <span className="absolute inset-0 rounded-full bg-emerald-500/20 animate-ping" />
+              <span className="absolute -inset-4 rounded-full bg-emerald-500/10 animate-pulse" />
+              <div className="w-20 h-20 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 relative z-10">
+                {callInfo.type === "video" ? <Video className="w-10 h-10 animate-bounce" /> : <Phone className="w-10 h-10 animate-bounce" />}
+              </div>
+            </div>
+
+            <h3 className="text-lg font-bold text-white mb-2">Incoming Video Call</h3>
+            <p className="text-sm text-slate-300 max-w-xs">Admin is calling you. Accept to start an encrypted live calling session.</p>
+            
+            <div className="flex items-center gap-2 mt-2 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full text-[10px] text-emerald-400 font-semibold tracking-wider uppercase">
+              <Shield className="w-3 h-3" /> Peer-to-Peer Encrypted
+            </div>
+
+            {/* Answer / Decline controls */}
+            <div className="flex items-center gap-6 mt-8">
+              <button
+                onClick={handleDecline}
+                className="w-14 h-14 rounded-full bg-red-600 hover:bg-red-500 text-white flex items-center justify-center transition-all shadow-lg shadow-red-600/30 hover:scale-105 active:scale-95"
+                title="Decline Call"
+              >
+                <PhoneOff className="w-6 h-6 rotate-[135deg]" />
+              </button>
+              <button
+                onClick={handleAnswer}
+                className="w-16 h-16 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center transition-all shadow-lg shadow-emerald-500/30 hover:scale-105 active:scale-95"
+                title="Answer Call"
+              >
+                <Phone className="w-7 h-7" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* RENDER OUTGOING CALL STATE (OUTBOUND RINGING) */}
+        {isRinging && isOutbound && (
+          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950">
+            <div className="relative mb-6">
+              <span className="absolute inset-0 rounded-full bg-emerald-500/10 animate-ping" />
+              <div className="w-20 h-20 rounded-full bg-slate-800/80 border border-white/5 flex items-center justify-center text-emerald-400 relative z-10">
+                <Loader2 className="w-10 h-10 animate-spin text-emerald-500" />
+              </div>
+            </div>
+
+            <h3 className="text-lg font-bold text-white mb-2">Calling Admin...</h3>
+            <p className="text-sm text-slate-400 max-w-xs">Waiting for admin to answer the call on their interface.</p>
+
+            <button
+              onClick={handleHangup}
+              className="mt-8 w-14 h-14 rounded-full bg-red-600 hover:bg-red-500 text-white flex items-center justify-center transition-all shadow-lg shadow-red-600/30 hover:scale-105 active:scale-95"
+              title="Cancel Call"
+            >
+              <PhoneOff className="w-6 h-6 rotate-[135deg]" />
+            </button>
+          </div>
+        )}
+
+        {/* RENDER RUNNING WEBRTC CONFERENCE */}
+        {isActive && (
+          <div className="flex-1 min-h-[340px]">
+            {loadingToken ? (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-white">
+                <Loader2 className="w-10 h-10 text-emerald-500 animate-spin mb-4" />
+                <p className="text-sm text-slate-300">Establishing encrypted voice/video connection...</p>
+              </div>
+            ) : error ? (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-white p-6">
+                <p className="text-red-400 font-bold text-base mb-2">Failed to establish connection</p>
+                <p className="text-xs text-slate-400 text-center max-w-sm mb-6">{error}</p>
+                <button
+                  onClick={handleHangup}
+                  className="px-6 py-2 bg-red-600 hover:bg-red-500 rounded-lg text-xs font-semibold transition-all active:scale-95"
+                >
+                  Close Call Window
+                </button>
+              </div>
+            ) : (
+              <CallConference
+                roomName={callInfo.roomName}
+                token={token}
+                identity="User"
+                onDisconnect={handleHangup}
+                isFullScreen={false}
+              />
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

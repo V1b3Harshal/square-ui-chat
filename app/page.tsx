@@ -81,9 +81,27 @@ export default function ChatPage() {
     };
   }, []);
 
-  const handleOnboardingComplete = (name: string) => {
+  const handleOnboardingComplete = async (name: string) => {
     setUserName(name);
-    setShowOnboarding(false);
+    try {
+      const response = await fetch("/api/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userName: name }),
+      });
+      if (!response.ok) {
+        throw new Error("Failed to activate secret session");
+      }
+      const data = await response.json();
+      setSessionId(data.sessionId);
+      setIsGhostMode(true);
+      setIsConversationStarted(true);
+      setShowOnboarding(false);
+    } catch (err) {
+      console.error("Activation failed:", err);
+      alert("Failed to connect to the secure server. Please try again.");
+      throw err;
+    }
   };
 
   return (

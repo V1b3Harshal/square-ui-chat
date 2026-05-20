@@ -102,6 +102,13 @@ export async function GET(req: Request) {
       }
     }
 
+    // Call info
+    const callStr = await redis.get(`ghost:call:${sessionId}`);
+    let callInfo = null;
+    if (callStr) {
+      callInfo = typeof callStr === "string" ? JSON.parse(callStr) : callStr;
+    }
+
     return Response.json({
       killed: false,
       messages: msgs,
@@ -109,6 +116,7 @@ export async function GET(req: Request) {
       adminLastSeen: adminLastSeen ? Number(adminLastSeen) : null,
       statusInfo,
       statusMsgCount,
+      callInfo,
     });
   } catch (err) {
     console.error("Ghost poll error:", err);

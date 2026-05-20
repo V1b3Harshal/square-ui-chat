@@ -3,7 +3,7 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon, Sticker, Keyboard, Trash2, Check, Star } from "lucide-react";
+import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon, Sticker, Keyboard, Trash2, Check, Star, Video, Phone } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ChatMessage } from "./chat-message";
 import { cn } from "@/lib/utils";
@@ -118,6 +118,7 @@ interface ChatConversationViewProps {
   onMenuClick?: () => void;
   statusInfo?: { text: string; endsAt: number } | null;
   statusMsgCount?: number;
+  onInitiateCall?: (type: "audio" | "video") => void;
 }
 
 export function ChatConversationView({
@@ -138,6 +139,7 @@ export function ChatConversationView({
   onMenuClick,
   statusInfo,
   statusMsgCount = 0,
+  onInitiateCall,
 }: ChatConversationViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);  // gallery only (desktop)
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -550,6 +552,28 @@ export function ChatConversationView({
           </div>
         )}
         <div className="flex-1 flex justify-end items-center gap-1.5">
+          {onInitiateCall && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onInitiateCall("audio")}
+                className="size-9 rounded-full bg-secondary/50 hover:bg-emerald-500/10 hover:text-emerald-500 text-muted-foreground transition-all duration-200"
+                title="Voice call with admin"
+              >
+                <Phone className="size-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onInitiateCall("video")}
+                className="size-9 rounded-full bg-secondary/50 hover:bg-emerald-500/10 hover:text-emerald-500 text-muted-foreground transition-all duration-200"
+                title="Video call with admin"
+              >
+                <Video className="size-4" />
+              </Button>
+            </>
+          )}
           <div className="flex items-center gap-1.5">
 
             <ThemeToggle />

@@ -29,7 +29,7 @@ declare global {
 }
 
 interface OnboardingModalProps {
-  onComplete: (name: string, source: string, purpose: string) => void;
+  onComplete: (name: string, source: string, purpose: string) => Promise<void> | void;
 }
 
 export function OnboardingModal({ onComplete }: OnboardingModalProps) {
@@ -37,6 +37,7 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
   const [source, setSource] = useState("");
   const [purpose, setPurpose] = useState("");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   
   const turnstileRef = useRef<HTMLDivElement>(null);
 
@@ -92,10 +93,17 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
     };
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (name.trim() && turnstileToken) {
-      onComplete(name.trim(), source, purpose);
+      setIsSubmitting(true);
+      try {
+        await onComplete(name.trim(), source, purpose);
+      } catch (err) {
+        console.error("Connection failed:", err);
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -171,10 +179,17 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
           <div className="pt-2">
             <Button 
               type="submit" 
-              className="w-full h-11"
-              disabled={!name.trim() || !turnstileToken}
+              className="w-full h-11 relative"
+              disabled={!name.trim() || !turnstileToken || isSubmitting}
             >
-              Get Started
+              {isSubmitting ? (
+                <span className="flex items-center justify-center gap-2">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  Connecting to Secure Channel...
+                </span>
+              ) : (
+                "Get Started"
+              )}
             </Button>
           </div>
         </form>

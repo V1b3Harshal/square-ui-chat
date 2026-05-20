@@ -135,6 +135,21 @@ export async function POST(req: Request) {
         }
         await editMsg(botToken, chatId, msgId, "🦵 Session ended.");
 
+      } else if (data === "cmd_call_cancel") {
+        if (sessionId) {
+          await redis.del(`ghost:call:${sessionId}`);
+          await pushReply(sessionId, { type: "call_ended" });
+        }
+        await editMsg(botToken, chatId, msgId, "🛑 Call cancelled.");
+
+      } else if (data?.startsWith("cmd_call_deny_")) {
+        const targetSessionId = data.replace("cmd_call_deny_", "");
+        if (targetSessionId) {
+          await redis.del(`ghost:call:${targetSessionId}`);
+          await pushReply(targetSessionId, { type: "call_ended" });
+        }
+        await editMsg(botToken, chatId, msgId, "❌ Call declined.");
+
       } else if (data?.startsWith("cmd_timer_")) {
         const arg = data.replace("cmd_timer_", "");
         if (arg === "off") {
@@ -179,7 +194,8 @@ export async function POST(req: Request) {
           `• \`/kick\` or \`/end\` - End the session\n` +
           `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n` +
           `• \`/status <time> <msg>\` - Set busy status (e.g. \`/status 5hr sleeping\` or \`/status off\`)\n` +
-          `• \`/statuskill\` - Clear busy status instantly\n\n` +
+          `• \`/statuskill\` - Clear busy status instantly\n` +
+          `• \`/call\` or \`/vc\` - Start a video/audio call with the user\n\n` +
           `🎵 *Meme Soundboard*:\n` +
           `• \`/sounds\` or \`/sound\` - Browse interactive soundboard\n` +
           `• \`/sound <name>\` - Play a sound instantly (e.g. \`/sound fart\` or \`/sound bruh\`)\n` +
@@ -411,6 +427,37 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
+    if (command === "/call" || command === "/vc") {
+      const active = await redis.get("ghost:active");
+      const sessionId = parseRedisJson(active)?.sessionId;
+      if (sessionId) {
+        const roomName = `room_${sessionId}`;
+        const callState = {
+          status: "ringing",
+          roomName,
+          caller: "admin",
+          timestamp: Date.now(),
+        };
+        await redis.set(`ghost:call:${sessionId}`, JSON.stringify(callState), { ex: 60 });
+        await pushReply(sessionId, { type: "call_invite", roomName, video: true });
+
+        const host = req.headers.get("host") || "localhost:3000";
+        const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
+        const proto = isLocal ? "http" : "https";
+        const joinUrl = `${proto}://${host}/?sessionId=${sessionId}&joinCall=${roomName}&role=admin`;
+
+        await sendWithButtons(botToken, chatId, `📞 *Calling User...*\nClick the button below to join the room once the user accepts, or join directly now!`, [
+          [
+            { text: "✅ Join Call", url: joinUrl },
+            { text: "❌ Cancel Call", callback_data: "cmd_call_cancel" }
+          ]
+        ]);
+      } else {
+        await sendMsg(botToken, chatId, "❌ No active session to call.");
+      }
+      return new Response("OK");
+    }
+
     if (command === "/menu" || command === "/start") {
       const active = await redis.get("ghost:active");
       if (!active) {
@@ -444,7 +491,8 @@ export async function POST(req: Request) {
         `• \`/kick\` or \`/end\` - End the session\n` +
         `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n` +
         `• \`/status <time> <msg>\` - Set busy status (e.g. \`/status 5hr sleeping\` or \`/status off\`)\n` +
-        `• \`/statuskill\` - Clear busy status instantly\n\n` +
+        `• \`/statuskill\` - Clear busy status instantly\n` +
+        `• \`/call\` or \`/vc\` - Start a video/audio call with the user\n\n` +
         `🎵 *Meme Soundboard*:\n` +
         `• \`/sounds\` or \`/sound\` - Browse interactive soundboard\n` +
         `• \`/sound <name>\` - Play a sound instantly (e.g. \`/sound fart\` or \`/sound bruh\`)\n\n` +
