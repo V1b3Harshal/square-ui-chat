@@ -60,12 +60,16 @@ export async function GET(req: Request) {
     const adminLastSeen = await redis.get("ghost:admin:lastseen");
 
     // Inactivity checking: Auto-end session after 3 minutes of admin inactivity
+    // BUT skip this check if there's an active video call — calls keep the session alive
+    const activeCallStr = await redis.get(`ghost:call:${sessionId}`);
+    const hasActiveCall = !!activeCallStr;
+
     const lastActivity = adminLastSeen 
       ? Math.max(Number(adminLastSeen), activeObj?.createdAt || 0) 
       : (activeObj?.createdAt || Date.now());
     const inactiveSeconds = (Date.now() - lastActivity) / 1000;
 
-    if (inactiveSeconds > 180) { // 3 minutes
+    if (inactiveSeconds > 180 && !hasActiveCall) { // 3 minutes, but not during calls
       await redis.set(`ghost:kill:${sessionId}`, "inactive", { ex: 10 });
       await redis.del("ghost:active");
       await redis.del(`ghost:timer:${sessionId}`);
