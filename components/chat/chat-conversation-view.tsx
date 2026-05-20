@@ -579,7 +579,7 @@ export function ChatConversationView({
       <div className="flex-1 relative overflow-hidden bg-[#e5ddd5] dark:bg-background">
         {/* Fixed Stationary Background Wallpaper */}
         <div
-          className="absolute inset-0 pointer-events-none opacity-[0.06] invert bg-repeat mix-blend-multiply dark:mix-blend-screen dark:opacity-[0.18] dark:invert-0 z-0"
+          className="absolute inset-0 pointer-events-none opacity-[0.06] invert bg-repeat mix-blend-multiply dark:mix-blend-screen dark:opacity-[0.06] dark:invert-0 z-0"
           style={{
             backgroundImage: "url('/bg-chat-tile-dark.png?v=3')",
             backgroundSize: "840px",
