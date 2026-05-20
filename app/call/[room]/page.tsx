@@ -2,19 +2,20 @@
 
 export const runtime = "edge";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, use } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { CallConference } from "@/components/chat/call-conference";
 import { Loader2, ShieldAlert } from "lucide-react";
 
 interface PageProps {
-  params: {
+  params: Promise<{
     room: string;
-  };
+  }>;
 }
 
 export default function CallRoomPage({ params }: PageProps) {
-  const roomName = params.room;
+  const resolvedParams = use(params);
+  const roomName = resolvedParams.room;
   const searchParams = useSearchParams();
   const router = useRouter();
 
