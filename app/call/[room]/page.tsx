@@ -38,7 +38,7 @@ export default function CallRoomPage({ params }: PageProps) {
         setLoading(true);
         // Fetch LiveKit Access Token as Admin (or User if role is user)
         const username = role === "admin" ? "Admin" : "User";
-        const res = await fetch(`/api/call/token?room=${roomName}&username=${username}`);
+        const res = await fetch(`/api/call/token?room=${roomName}&username=${username}&sessionId=${sessionId}`);
         
         if (!res.ok) {
           const data = await res.json();

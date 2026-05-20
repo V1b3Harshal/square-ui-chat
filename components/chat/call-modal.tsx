@@ -53,7 +53,7 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
         setError(null);
         
         // Fetch LiveKit Access Token as User
-        const res = await fetch(`/api/call/token?room=${roomName}&username=User`);
+        const res = await fetch(`/api/call/token?room=${roomName}&username=User&sessionId=${sessionId}`);
         if (!res.ok) {
           const data = await res.json();
           throw new Error(data.error || "Failed to retrieve access token");

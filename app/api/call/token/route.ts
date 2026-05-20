@@ -13,17 +13,28 @@ export async function GET(req: Request) {
       return Response.json({ error: "Missing room or username parameter" }, { status: 400 });
     }
 
-    // Security validation: verify that the room is registered in an active session
-    const active = await redis.get("ghost:active");
-    if (!active) {
-      return Response.json({ error: "No active chat session" }, { status: 403 });
+    // Security validation: retrieve and verify the sessionId
+    let sessionId = url.searchParams.get("sessionId");
+    
+    // Fallback 1: Extract from the room name format (e.g. ghost_UUID_suffix)
+    if (!sessionId && room.startsWith("ghost_")) {
+      const parts = room.split("_");
+      if (parts.length >= 2) {
+        sessionId = parts[1];
+      }
     }
 
-    const activeObj = typeof active === "string" ? JSON.parse(active) : active;
-    const sessionId = activeObj?.sessionId;
+    // Fallback 2: Retrieve from the active session
+    if (!sessionId) {
+      const active = await redis.get("ghost:active");
+      if (active) {
+        const activeObj = typeof active === "string" ? JSON.parse(active) : active;
+        sessionId = activeObj?.sessionId;
+      }
+    }
 
     if (!sessionId) {
-      return Response.json({ error: "Invalid chat session" }, { status: 403 });
+      return Response.json({ error: "No active chat session or missing sessionId" }, { status: 400 });
     }
 
     // Verify call session exists in Redis under ghost:call:{sessionId}
