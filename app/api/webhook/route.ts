@@ -5,23 +5,23 @@ export const runtime = "edge";
 const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
 
 const FUNNY_MEMES: Record<string, string> = {
-  "Rahul Gandhi": "/sounds/funny-sounds/Rahul-Ghandi-Khatam.mp3",
-  "Joking": "/sounds/funny-sounds/Voicy_ I am joking.mp3",
-  "Uthale Re Deva": "/sounds/funny-sounds/Voicy_ Uthale re deva uthale re baba.mp3",
-  "Kehna Kya": "/sounds/funny-sounds/Voicy_Are kehna kya chahte ho.mp3",
-  "Hey Ma Mataji": "/sounds/funny-sounds/Voicy_Hey Ma Mataji.mp3",
-  "Mamma Mia": "/sounds/funny-sounds/Voicy_Mamma mia.mp3",
-  "Moye Moye": "/sounds/funny-sounds/Voicy_Moye More.mp3",
-  "Paisa Paisa": "/sounds/funny-sounds/Voicy_Paisa hi paisa.mp3",
-  "Abe Sale": "/sounds/funny-sounds/Voicy_Vasooli -Abe sale.mp3",
-  "Emotional Damage": "/sounds/funny-sounds/emotional-damage-meme.mp3",
+  "Rahul Gandhi": "/sounds/funny-sounds/Rahul_Ghandi_Khatam.mp3",
+  "Joking": "/sounds/funny-sounds/Voicy_I_am_joking.mp3",
+  "Uthale Re Deva": "/sounds/funny-sounds/Voicy_Uthale_re_deva_uthale_re_baba.mp3",
+  "Kehna Kya": "/sounds/funny-sounds/Voicy_Are_kehna_kya_chahte_ho.mp3",
+  "Hey Ma Mataji": "/sounds/funny-sounds/Voicy_Hey_Ma_Mataji.mp3",
+  "Mamma Mia": "/sounds/funny-sounds/Voicy_Mamma_mia.mp3",
+  "Moye Moye": "/sounds/funny-sounds/Voicy_Moye_More.mp3",
+  "Paisa Paisa": "/sounds/funny-sounds/Voicy_Paisa_hi_paisa.mp3",
+  "Abe Sale": "/sounds/funny-sounds/Voicy_Vasooli_Abe_sale.mp3",
+  "Emotional Damage": "/sounds/funny-sounds/emotional_damage_meme.mp3",
   "Faaah": "/sounds/funny-sounds/faaah.mp3",
   "Fah Long": "/sounds/funny-sounds/fahhhhhhhhhhhhhh.mp3",
-  "Family Dekhte": "/sounds/funny-sounds/family-dekhte-hain-nahi-to.mp3",
-  "Jo Gareeb": "/sounds/funny-sounds/jo-gareeb-hove-naa.mp3",
-  "Modi Bhojyam": "/sounds/funny-sounds/modi-ji-bhojyam.mp3",
-  "Very Handsome": "/sounds/funny-sounds/wow-kya-ladka-hai-very-handsome-boy.mp3",
-  "Yamate Kudesai": "/sounds/funny-sounds/yamate-kudesai.mp3",
+  "Family Dekhte": "/sounds/funny-sounds/family_dekhte_hain_nahi_to.mp3",
+  "Jo Gareeb": "/sounds/funny-sounds/jo_gareeb_hove_naa.mp3",
+  "Modi Bhojyam": "/sounds/funny-sounds/modi_ji_bhojyam.mp3",
+  "Very Handsome": "/sounds/funny-sounds/wow_kya_ladka_hai_very_handsome_boy.mp3",
+  "Yamate Kudesai": "/sounds/funny-sounds/yamate_kudesai.mp3",
 };
 
 const REACTION_MEMES: Record<string, string> = {
