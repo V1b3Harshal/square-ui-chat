@@ -87,11 +87,28 @@ export async function GET(req: Request) {
       return Response.json({ killed: true, reason: "inactive", messages: [] });
     }
 
+    // Status info
+    const statusStr = await redis.get("ghost:status");
+    let statusInfo = null;
+    let statusMsgCount = 0;
+    if (statusStr) {
+      const status = typeof statusStr === "string" ? JSON.parse(statusStr) : statusStr;
+      if (Date.now() > status.endsAt) {
+        await redis.del("ghost:status");
+      } else {
+        statusInfo = { text: status.text, endsAt: status.endsAt };
+        const countStr = await redis.get(`ghost:status_msg_count:${sessionId}`);
+        statusMsgCount = countStr ? parseInt(String(countStr)) : 0;
+      }
+    }
+
     return Response.json({
       killed: false,
       messages: msgs,
       timerInfo,
       adminLastSeen: adminLastSeen ? Number(adminLastSeen) : null,
+      statusInfo,
+      statusMsgCount,
     });
   } catch (err) {
     console.error("Ghost poll error:", err);

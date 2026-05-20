@@ -77,8 +77,20 @@ export async function POST(req: Request) {
       });
     }
 
+    // Fetch active status
+    const statusStr = await redis.get("ghost:status");
+    let statusInfo = null;
+    if (statusStr) {
+      const status = typeof statusStr === "string" ? JSON.parse(statusStr) : statusStr;
+      if (Date.now() > status.endsAt) {
+        await redis.del("ghost:status");
+      } else {
+        statusInfo = { text: status.text, endsAt: status.endsAt };
+      }
+    }
+
     console.log(`[activate] Session ${sessionId} created for ${userName}`);
-    return Response.json({ sessionId, status: "active" });
+    return Response.json({ sessionId, status: "active", statusInfo });
   } catch (err) {
     console.error("Activate error:", err);
     return Response.json({ error: "Server error" }, { status: 500 });

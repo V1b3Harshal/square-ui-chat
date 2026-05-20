@@ -78,10 +78,12 @@ export async function POST(req: Request) {
         }
       } else if (data === "cmd_help") {
         const helpText = `ℹ️ *GhostChat Admin Commands*:\n\n` +
-          `⏱ *Session & Timers*:\n` +
+          `⏱ *Session, Timers & Status*:\n` +
           `• \`/start\` or \`/menu\` - Show session controls\n` +
           `• \`/kick\` or \`/end\` - End the session\n` +
-          `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n\n` +
+          `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n` +
+          `• \`/status <time> <msg>\` - Set busy status (e.g. \`/status 5hr sleeping\` or \`/status off\`)\n` +
+          `• \`/statuskill\` - Clear busy status instantly\n\n` +
           `🗑 *Messages & Clears*:\n` +
           `• \`/del\` (Reply to message) - Delete from web UI\n` +
           `• \`/clrall\` - Clear web chat instantly\n` +
@@ -188,10 +190,12 @@ export async function POST(req: Request) {
 
     if (command === "/help") {
       const helpText = `ℹ️ *GhostChat Admin Commands*:\n\n` +
-        `⏱ *Session & Timers*:\n` +
+        `⏱ *Session, Timers & Status*:\n` +
         `• \`/start\` or \`/menu\` - Show session controls\n` +
         `• \`/kick\` or \`/end\` - End the session\n` +
-        `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n\n` +
+        `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n` +
+        `• \`/status <time> <msg>\` - Set busy status (e.g. \`/status 5hr sleeping\` or \`/status off\`)\n` +
+        `• \`/statuskill\` - Clear busy status instantly\n\n` +
         `🗑 *Messages & Clears*:\n` +
         `• \`/del\` (Reply to message) - Delete from web UI\n` +
         `• \`/clrall\` - Clear web chat instantly\n` +
@@ -280,6 +284,50 @@ export async function POST(req: Request) {
       } else {
         await sendMsg(botToken, chatId, "❌ Could not find chat history mapping for the replied message.");
       }
+      return new Response("OK");
+    }
+
+    if (command === "/status") {
+      const arg = commandArg.trim();
+      if (!arg || arg.toLowerCase() === "off") {
+        await redis.del("ghost:status");
+        await sendMsg(botToken, chatId, "📢 Status cleared.");
+        return new Response("OK");
+      }
+
+      // Parse time and text: e.g. "5hr sleeping..." or "2min washroom"
+      const match = arg.match(/^(\d+(?:\.\d+)?)\s*(min|m|hr|h|d|day|s|sec)?\s+(.+)$/i);
+      if (!match) {
+        await sendMsg(botToken, chatId, "❌ Invalid status usage.\nUsage:\n• `/status <time> <message>`\nExample: `/status 5hr sleeping` or `/status 2min washroom` or `/status off` to turn off.", true);
+        return new Response("OK");
+      }
+
+      const val = parseFloat(match[1]);
+      const unit = (match[2] || "m").toLowerCase();
+      const statusText = match[3].trim();
+
+      let durationMs = 0;
+      if (unit.startsWith("m")) durationMs = val * 60 * 1000;
+      else if (unit.startsWith("h")) durationMs = val * 60 * 60 * 1000;
+      else if (unit.startsWith("d")) durationMs = val * 24 * 60 * 60 * 1000;
+      else if (unit.startsWith("s")) durationMs = val * 1000;
+
+      const endsAt = Date.now() + durationMs;
+      await redis.set("ghost:status", JSON.stringify({ text: statusText, endsAt }));
+      
+      const timeStr = unit.startsWith("m") ? `${val} minutes` : unit.startsWith("h") ? `${val} hours` : `${val} days`;
+      await sendMsg(botToken, chatId, `📢 Status set for ${timeStr}:\n"${statusText}"`);
+      return new Response("OK");
+    }
+
+    if (command === "/statuskill") {
+      await redis.del("ghost:status");
+      const active = await redis.get("ghost:active");
+      const sessionId = parseRedisJson(active)?.sessionId;
+      if (sessionId) {
+        await redis.del(`ghost:status_msg_count:${sessionId}`);
+      }
+      await sendMsg(botToken, chatId, "🧹 All busy statuses and message count blocks cleared!");
       return new Response("OK");
     }
 

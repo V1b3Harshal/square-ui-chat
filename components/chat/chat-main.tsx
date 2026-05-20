@@ -71,6 +71,8 @@ export function ChatMain({
   const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null);
   const [adminLastSeen, setAdminLastSeen] = useState<number | null>(null);
   const [killedReason, setKilledReason] = useState<string | null>(null);
+  const [statusInfo, setStatusInfo] = useState<{ text: string; endsAt: number } | null>(null);
+  const [statusMsgCount, setStatusMsgCount] = useState<number>(0);
 
   // Ghost mode states
   const onEndSessionRef = useRef(onEndSession);
@@ -101,6 +103,8 @@ export function ChatMain({
         if (data.adminLastSeen !== undefined) setAdminLastSeen(data.adminLastSeen);
         if (data.timerInfo?.endsAt) setTimerEndsAt(data.timerInfo.endsAt);
         if (data.timerInfo?.endsAt === null) setTimerEndsAt(null);
+        if (data.statusInfo !== undefined) setStatusInfo(data.statusInfo);
+        if (data.statusMsgCount !== undefined) setStatusMsgCount(data.statusMsgCount);
 
         if (data.messages && data.messages.length > 0) {
           const events = data.messages.map((m: any) => typeof m === "string" ? JSON.parse(m) : m);
@@ -467,6 +471,8 @@ export function ChatMain({
           onVoiceSend={isGhostMode ? handleVoiceSend : undefined}
           onExpire={handleExpire}
           onMenuClick={onMenuClick}
+          statusInfo={statusInfo}
+          statusMsgCount={statusMsgCount}
         />
       ) : (
         <ChatWelcomeScreen

@@ -116,6 +116,8 @@ interface ChatConversationViewProps {
   adminLastSeen?: number | null;
   killedReason?: string | null;
   onMenuClick?: () => void;
+  statusInfo?: { text: string; endsAt: number } | null;
+  statusMsgCount?: number;
 }
 
 export function ChatConversationView({
@@ -134,6 +136,8 @@ export function ChatConversationView({
   adminLastSeen,
   killedReason,
   onMenuClick,
+  statusInfo,
+  statusMsgCount = 0,
 }: ChatConversationViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);  // gallery only (desktop)
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -146,6 +150,8 @@ export function ChatConversationView({
   const [privacyMode, setPrivacyMode] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showEnded, setShowEnded] = useState(false);
+  const [statusTimeLeft, setStatusTimeLeft] = useState<string>("");
+  const isSpamLocked = statusInfo !== null && statusTimeLeft !== "" && statusMsgCount >= 10;
 
   // Sticker pack states
   const [showStickerMenu, setShowStickerMenu] = useState(false);
@@ -343,6 +349,36 @@ export function ChatConversationView({
     return () => clearInterval(id);
   }, [timerEndsAt]);
 
+  // Busy status countdown timer
+  useEffect(() => {
+    if (!statusInfo?.endsAt) {
+      setStatusTimeLeft("");
+      return;
+    }
+    const updateTimer = () => {
+      const remaining = statusInfo.endsAt - Date.now();
+      if (remaining <= 0) {
+        setStatusTimeLeft("");
+        return;
+      }
+      const secs = Math.floor(remaining / 1000) % 60;
+      const mins = Math.floor(remaining / 60000) % 60;
+      const hrs = Math.floor(remaining / 3600000) % 24;
+      const days = Math.floor(remaining / 86400000);
+
+      const parts = [];
+      if (days > 0) parts.push(`${days}d`);
+      if (hrs > 0) parts.push(`${hrs}h`);
+      if (mins > 0) parts.push(`${mins}m`);
+      parts.push(`${secs}s`);
+
+      setStatusTimeLeft(parts.join(" "));
+    };
+    updateTimer();
+    const id = setInterval(updateTimer, 1000);
+    return () => clearInterval(id);
+  }, [statusInfo]);
+
   // Auto-scroll to bottom when messages change
   useEffect(() => {
     if (scrollRef.current) {
@@ -533,6 +569,24 @@ export function ChatConversationView({
         </div>
       )}
 
+      {/* ── Busy status banner ── */}
+      {statusInfo && statusTimeLeft && (
+        <div className="mx-3 md:mx-6 mt-2 mb-1 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center gap-3 animate-in fade-in duration-300">
+          <span className="text-base">📢</span>
+          <div className="flex-1 min-w-0">
+            <span className="text-[10px] font-bold text-amber-500 uppercase tracking-widest block">
+              Busy Status • {statusTimeLeft} remaining
+            </span>
+            <p className="text-xs text-amber-600 dark:text-amber-400 font-medium truncate">
+              {statusInfo.text}
+            </p>
+          </div>
+          <div className="text-[10px] bg-amber-500/20 text-amber-600 dark:text-amber-400 px-2.5 py-0.5 rounded-full font-bold">
+            {statusMsgCount}/10 Msg
+          </div>
+        </div>
+      )}
+
       {/* ── Messages area (bottom-anchored like WhatsApp with static background) ── */}
       <div className="flex-1 relative overflow-hidden bg-[#e5ddd5] dark:bg-background">
         {/* Fixed Stationary Background Wallpaper */}
@@ -654,6 +708,7 @@ export function ChatConversationView({
               {!isRecording && (
                 <button
                   type="button"
+                  disabled={isSpamLocked}
                   onClick={() => {
                     if (showStickerMenu) {
                       setShowStickerMenu(false);
@@ -727,8 +782,9 @@ export function ChatConversationView({
                   )}
                   <Textarea
                     ref={textareaRef}
-                    placeholder="Type a message"
+                    placeholder={isSpamLocked ? "⚠️ Sending disabled. Stop spamming!" : "Type a message"}
                     value={message}
+                    disabled={isSpamLocked}
                     onFocus={() => {
                       setShowStickerMenu(false);
                     }}
@@ -804,6 +860,7 @@ export function ChatConversationView({
                   )}
                   <button
                     type="button"
+                    disabled={isSpamLocked}
                     onClick={() => {
                       setShowAttachMenu(p => !p);
                       setShowStickerMenu(false);
@@ -828,7 +885,7 @@ export function ChatConversationView({
                     size="icon"
                     onClick={handleSend}
                     onMouseDown={(e) => e.preventDefault()}
-                    disabled={!message.trim() && !imageUrl}
+                    disabled={isSpamLocked || (!message.trim() && !imageUrl)}
                     className="size-11 rounded-full shadow-md bg-primary hover:bg-primary/95 text-primary-foreground transition-all hover:scale-105 active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
                     title="Send message"
                   >
@@ -840,6 +897,7 @@ export function ChatConversationView({
                     size="icon"
                     onClick={isRecording ? stopRecording : startRecording}
                     onMouseDown={(e) => e.preventDefault()}
+                    disabled={isSpamLocked}
                     className={cn(
                       "size-11 rounded-full shadow-md transition-all flex items-center justify-center shrink-0",
                       isRecording

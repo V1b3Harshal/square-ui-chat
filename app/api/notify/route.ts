@@ -44,6 +44,36 @@ export async function POST(req: Request) {
       return new Response("OK");
     }
 
+    // Enforce 10-message limit during active status
+    if (type === "message" || type === "sticker" || type === "voice") {
+      const active = await redis.get("ghost:active");
+      const activeId = parseRedisJson(active)?.sessionId;
+      if (activeId !== sessionId) {
+        return Response.json({ success: false, reason: "not_active" });
+      }
+
+      const statusStr = await redis.get("ghost:status");
+      let isStatusActive = false;
+      if (statusStr) {
+        const status = typeof statusStr === "string" ? JSON.parse(statusStr) : statusStr;
+        if (Date.now() <= status.endsAt) {
+          isStatusActive = true;
+        } else {
+          await redis.del("ghost:status");
+        }
+      }
+
+      if (isStatusActive) {
+        const countKey = `ghost:status_msg_count:${sessionId}`;
+        const currentCount = await redis.get<string | number>(countKey);
+        const count = (currentCount ? parseInt(String(currentCount)) : 0) + 1;
+        await redis.set(countKey, count, { ex: 7200 });
+        if (count > 10) {
+          return Response.json({ success: false, reason: "limit_reached" });
+        }
+      }
+    }
+
     // ── STICKER ──
     if (type === "sticker") {
       const active = await redis.get("ghost:active");
