@@ -59,10 +59,38 @@ const REACTION_MEMES: Record<string, string> = {
   "Yeehaww": "/sounds/reaction-sounds/yeehaww.mp3",
 };
 
-function findSoundUrl(query: string): { name: string; url: string } | null {
+async function getCompiledSounds(redisInstance: any): Promise<Record<string, string>> {
+  const customJson = await redisInstance.get("ghost:custom_sounds");
+  let custom: Record<string, string> = {};
+  if (customJson) {
+    try {
+      custom = typeof customJson === "string" ? JSON.parse(customJson) : customJson;
+    } catch {}
+  }
+  
+  const blacklistedJson = await redisInstance.get("ghost:deleted_sounds");
+  let blacklisted: string[] = [];
+  if (blacklistedJson) {
+    try {
+      blacklisted = typeof blacklistedJson === "string" ? JSON.parse(blacklistedJson) : blacklistedJson;
+    } catch {}
+  }
+  
+  const allMerged = { ...FUNNY_MEMES, ...REACTION_MEMES, ...custom };
+  const cleaned: Record<string, string> = {};
+  for (const [name, url] of Object.entries(allMerged)) {
+    const isDeleted = blacklisted.some(item => item.toLowerCase() === name.toLowerCase());
+    if (!isDeleted) {
+      cleaned[name] = url;
+    }
+  }
+  return cleaned;
+}
+
+async function findSoundUrl(redisInstance: any, query: string): Promise<{ name: string; url: string } | null> {
   const q = query.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (!q) return null;
-  const allSounds = { ...FUNNY_MEMES, ...REACTION_MEMES };
+  const allSounds = await getCompiledSounds(redisInstance);
   for (const [name, url] of Object.entries(allSounds)) {
     const cleanName = name.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (cleanName === q || cleanName.includes(q) || q.includes(cleanName)) {
@@ -154,7 +182,11 @@ export async function POST(req: Request) {
           `• \`/statuskill\` - Clear busy status instantly\n\n` +
           `🎵 *Meme Soundboard*:\n` +
           `• \`/sounds\` or \`/sound\` - Browse interactive soundboard\n` +
-          `• \`/sound <name>\` - Play a sound instantly (e.g. \`/sound fart\` or \`/sound bruh\`)\n\n` +
+          `• \`/sound <name>\` - Play a sound instantly (e.g. \`/sound fart\` or \`/sound bruh\`)\n` +
+          `• \`/addsound <name>\` (Reply to voice note/audio file) - Save a custom sound!\n` +
+          `• \`/addsound <name> <url>\` - Register direct sound URL\n` +
+          `• \`/delsound <name>\` - Delete default or custom sound\n` +
+          `• \`/soundpack\` or \`/listsounds\` - List registered sounds with inline delete buttons\n\n` +
           `🗑 *Messages & Clears*:\n` +
           `• \`/del\` (Reply to message) - Delete from web UI\n` +
           `• \`/clrall\` - Clear web chat instantly\n` +
@@ -177,6 +209,7 @@ export async function POST(req: Request) {
             { text: "🎭 Reaction Sounds", callback_data: "snd_cat_reaction" }
           ],
           [
+            { text: "✨ Custom Sounds", callback_data: "snd_cat_custom" },
             { text: "❌ Close Menu", callback_data: "cmd_dismiss" }
           ]
         ]);
@@ -206,10 +239,95 @@ export async function POST(req: Request) {
         }
         buttons.push([{ text: "⬅️ Back to Categories", callback_data: "snd_cat_main" }]);
         await editMsg(botToken, chatId, msgId, "🎭 *Reaction Sounds*:\nClick any button to play instantly!", buttons);
+      } else if (data === "snd_cat_custom") {
+        const customJson = await redis.get("ghost:custom_sounds");
+        let custom: Record<string, string> = {};
+        if (customJson) {
+          try {
+            custom = typeof customJson === "string" ? JSON.parse(customJson) : customJson;
+          } catch {}
+        }
+        
+        const blacklistedJson = await redis.get("ghost:deleted_sounds");
+        let blacklisted: string[] = [];
+        if (blacklistedJson) {
+          try {
+            blacklisted = typeof blacklistedJson === "string" ? JSON.parse(blacklistedJson) : blacklistedJson;
+          } catch {}
+        }
+        
+        const activeCustom: Record<string, string> = {};
+        for (const [name, url] of Object.entries(custom)) {
+          if (!blacklisted.some(item => item.toLowerCase() === name.toLowerCase())) {
+            activeCustom[name] = url;
+          }
+        }
+
+        const entries = Object.keys(activeCustom);
+        if (entries.length === 0) {
+          await editMsg(botToken, chatId, msgId, "✨ *Custom Sounds*:\nNo custom sounds registered yet! Send `/addsound <name>` replying to a voice note or direct audio file to register one.", [
+            [{ text: "⬅️ Back to Categories", callback_data: "snd_cat_main" }]
+          ]);
+        } else {
+          const buttons = [];
+          for (let i = 0; i < entries.length; i += 2) {
+            const row = [];
+            row.push({ text: entries[i], callback_data: `snd_play_${entries[i].replace(/\s+/g, "_").toLowerCase()}` });
+            if (i + 1 < entries.length) {
+              row.push({ text: entries[i + 1], callback_data: `snd_play_${entries[i + 1].replace(/\s+/g, "_").toLowerCase()}` });
+            }
+            buttons.push(row);
+          }
+          buttons.push([{ text: "⬅️ Back to Categories", callback_data: "snd_cat_main" }]);
+          await editMsg(botToken, chatId, msgId, "✨ *Custom Sounds*:\nClick any button to play instantly!", buttons);
+        }
+      } else if (data?.startsWith("cmd_delsnd_")) {
+        const key = data.replace("cmd_delsnd_", "");
+        if (sessionId) {
+          const allSounds = await getCompiledSounds(redis);
+          let foundName = "";
+          for (const name of Object.keys(allSounds)) {
+            if (name.replace(/\s+/g, "_").toLowerCase() === key.toLowerCase()) {
+              foundName = name;
+              break;
+            }
+          }
+          if (foundName) {
+            // 1. Remove from custom sounds
+            const customJson = await redis.get("ghost:custom_sounds");
+            let custom: Record<string, string> = {};
+            if (customJson) {
+              try {
+                custom = typeof customJson === "string" ? JSON.parse(customJson) : customJson;
+              } catch {}
+            }
+            delete custom[foundName];
+            await redis.set("ghost:custom_sounds", JSON.stringify(custom));
+
+            // 2. Add to blacklist
+            const blacklistedJson = await redis.get("ghost:deleted_sounds");
+            let blacklisted: string[] = [];
+            if (blacklistedJson) {
+              try {
+                blacklisted = typeof blacklistedJson === "string" ? JSON.parse(blacklistedJson) : blacklistedJson;
+              } catch {}
+            }
+            if (!blacklisted.some(item => item.toLowerCase() === foundName.toLowerCase())) {
+              blacklisted.push(foundName);
+              await redis.set("ghost:deleted_sounds", JSON.stringify(blacklisted));
+            }
+
+            await editMsg(botToken, chatId, msgId, `🗑️ Sound *${foundName}* was deleted.`);
+            await answerCb(botToken, queryId, `🗑️ Deleted: ${foundName}`);
+            answered = true;
+          } else {
+            await editMsg(botToken, chatId, msgId, `❌ Sound not found or already deleted.`);
+          }
+        }
       } else if (data?.startsWith("snd_play_")) {
         const key = data.replace("snd_play_", "");
         if (sessionId) {
-          const allSounds = { ...FUNNY_MEMES, ...REACTION_MEMES };
+          const allSounds = await getCompiledSounds(redis);
           let foundName = "";
           let foundUrl = "";
           for (const [name, url] of Object.entries(allSounds)) {
@@ -414,18 +532,164 @@ export async function POST(req: Request) {
             { text: "🎭 Reaction Sounds", callback_data: "snd_cat_reaction" }
           ],
           [
+            { text: "✨ Custom Sounds", callback_data: "snd_cat_custom" },
             { text: "❌ Close Menu", callback_data: "cmd_dismiss" }
           ]
         ]);
         return new Response("OK");
       }
 
-      const found = findSoundUrl(query);
+      const found = await findSoundUrl(redis, query);
       if (found) {
         await pushReply(sessionId, { type: "sound", name: found.name, url: found.url });
         await sendMsg(botToken, chatId, `🔊 Played: *${found.name}*`, true);
       } else {
         await sendMsg(botToken, chatId, `❌ Sound for "*${query}*" not found. Send \`/sounds\` without args to browse.`, true);
+      }
+      return new Response("OK");
+    }
+
+    if (command === "/addsound") {
+      const active = await redis.get("ghost:active");
+      const sessionId = parseRedisJson(active)?.sessionId;
+      if (!sessionId) {
+        await sendMsg(botToken, chatId, "⚪ No active session to add custom sounds.");
+        return new Response("OK");
+      }
+
+      let soundName = "";
+      let soundUrl = "";
+
+      const arg = commandArg.trim();
+      const replyMsg = update.message.reply_to_message;
+      if (replyMsg && (replyMsg.audio || replyMsg.voice)) {
+        const fileId = replyMsg.audio ? replyMsg.audio.file_id : replyMsg.voice.file_id;
+        soundName = arg || (replyMsg.audio ? replyMsg.audio.title || "custom_audio" : "custom_voice");
+        
+        try {
+          const fileRes = await fetch(`https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`);
+          const fileData = await fileRes.json();
+          if (fileData.ok && fileData.result?.file_path) {
+            soundUrl = `https://api.telegram.org/file/bot${botToken}/${fileData.result.file_path}`;
+          }
+        } catch (err) {
+          console.error("Error fetching file path from TG:", err);
+        }
+      } else {
+        const parts = arg.split(/\s+/);
+        if (parts.length >= 2) {
+          soundName = parts[0];
+          soundUrl = parts.slice(1).join(" ").trim();
+        }
+      }
+
+      if (!soundName || !soundUrl) {
+        await sendMsg(botToken, chatId, "❌ Usage:\n• Reply to a voice note/audio file with `/addsound <name>`\n• Send `/addsound <name> <direct_mp3_url>`", true);
+        return new Response("OK");
+      }
+
+      const customJson = await redis.get("ghost:custom_sounds");
+      let custom: Record<string, string> = {};
+      if (customJson) {
+        try {
+          custom = typeof customJson === "string" ? JSON.parse(customJson) : customJson;
+        } catch {}
+      }
+
+      custom[soundName] = soundUrl;
+      await redis.set("ghost:custom_sounds", JSON.stringify(custom));
+
+      const blacklistedJson = await redis.get("ghost:deleted_sounds");
+      let blacklisted: string[] = [];
+      if (blacklistedJson) {
+        try {
+          blacklisted = typeof blacklistedJson === "string" ? JSON.parse(blacklistedJson) : blacklistedJson;
+        } catch {}
+      }
+      const filteredBlacklist = blacklisted.filter(item => item.toLowerCase() !== soundName.toLowerCase());
+      await redis.set("ghost:deleted_sounds", JSON.stringify(filteredBlacklist));
+
+      await sendMsg(botToken, chatId, `✅ Custom sound *${soundName}* registered successfully!\nURL: \`${soundUrl}\``, true);
+      return new Response("OK");
+    }
+
+    if (command === "/delsound") {
+      const active = await redis.get("ghost:active");
+      const sessionId = parseRedisJson(active)?.sessionId;
+      if (!sessionId) {
+        await sendMsg(botToken, chatId, "⚪ No active session to delete sounds.");
+        return new Response("OK");
+      }
+
+      let soundName = commandArg.trim();
+      const replyMsg = update.message.reply_to_message;
+      if (!soundName && replyMsg && (replyMsg.audio || replyMsg.voice)) {
+        soundName = replyMsg.audio ? replyMsg.audio.title || "" : "";
+      }
+
+      if (!soundName) {
+        await sendMsg(botToken, chatId, "❌ Usage:\n• Send `/delsound <sound_name>` to delete a default or custom sound\n• Reply to a sound message with `/delsound`", true);
+        return new Response("OK");
+      }
+
+      const customJson = await redis.get("ghost:custom_sounds");
+      let custom: Record<string, string> = {};
+      let removedFromCustom = false;
+      if (customJson) {
+        try {
+          custom = typeof customJson === "string" ? JSON.parse(customJson) : customJson;
+        } catch {}
+      }
+
+      for (const key of Object.keys(custom)) {
+        if (key.toLowerCase() === soundName.toLowerCase()) {
+          delete custom[key];
+          removedFromCustom = true;
+        }
+      }
+
+      if (removedFromCustom) {
+        await redis.set("ghost:custom_sounds", JSON.stringify(custom));
+      }
+
+      const blacklistedJson = await redis.get("ghost:deleted_sounds");
+      let blacklisted: string[] = [];
+      if (blacklistedJson) {
+        try {
+          blacklisted = typeof blacklistedJson === "string" ? JSON.parse(blacklistedJson) : blacklistedJson;
+        } catch {}
+      }
+
+      if (!blacklisted.some(item => item.toLowerCase() === soundName.toLowerCase())) {
+        blacklisted.push(soundName);
+        await redis.set("ghost:deleted_sounds", JSON.stringify(blacklisted));
+      }
+
+      await sendMsg(botToken, chatId, `🗑️ Sound *${soundName}* successfully deleted from system!`, true);
+      return new Response("OK");
+    }
+
+    if (command === "/soundpack" || command === "/listsounds" || command === "/listsnd") {
+      const active = await redis.get("ghost:active");
+      const sessionId = parseRedisJson(active)?.sessionId;
+      if (!sessionId) {
+        await sendMsg(botToken, chatId, "⚪ No active session to list sounds.");
+        return new Response("OK");
+      }
+
+      const allSounds = await getCompiledSounds(redis);
+      const keys = Object.keys(allSounds);
+      if (keys.length === 0) {
+        await sendMsg(botToken, chatId, "🔊 No active sounds registered in the system.");
+      } else {
+        await sendMsg(botToken, chatId, `🔊 Found *${keys.length}* active sounds. Tap inline delete buttons below to manage them:`, true);
+        for (const name of keys) {
+          await sendWithButtons(botToken, chatId, `🔊 Sound: *${name}*`, [
+            [
+              { text: `🗑️ Delete ${name}`, callback_data: `cmd_delsnd_${name.replace(/\s+/g, "_").toLowerCase()}` }
+            ]
+          ]);
+        }
       }
       return new Response("OK");
     }
