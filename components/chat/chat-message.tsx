@@ -281,6 +281,31 @@ export function ChatMessage({
   const [showReactionMenu, setShowReactionMenu] = useState(false);
   const [showExtendedReactions, setShowExtendedReactions] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [quickEmojis, setQuickEmojis] = useState<string[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("ghost:quick_emojis");
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        } catch {}
+      }
+    }
+    return QUICK_EMOJIS;
+  });
+
+  const handleSelectEmoji = (emoji: string) => {
+    if (onReaction) {
+      onReaction(message.id, message.reaction === emoji ? null : emoji);
+    }
+    const updated = [emoji, ...quickEmojis.filter(x => x !== emoji)].slice(0, 6);
+    setQuickEmojis(updated);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("ghost:quick_emojis", JSON.stringify(updated));
+      } catch {}
+    }
+  };
   const touchStartX = useRef(0);
   const [swipeOffset, setSwipeOffset] = useState(0);
   const lastTapTime = useRef(0);
@@ -567,32 +592,36 @@ export function ChatMessage({
               );
             })()
           )}
-          {/* Raw Reaction Overlay Inside Message Box */}
-          {!message.isSticker && (message.reaction || message.aiReaction) && (
+          {/* Capsule Pill Background below corner side for both partner reactions */}
+          {(message.reaction || message.aiReaction) && (
             <div
               className={cn(
-                "absolute bottom-[4px] z-30 flex items-center gap-1 select-none animate-in zoom-in-75 duration-150 leading-none",
-                isUser ? "left-[10px]" : "right-[10px]"
+                "absolute bottom-[-10px] z-30 flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shadow-sm backdrop-blur-sm select-none animate-in zoom-in-75 duration-150 leading-none",
+                isUser ? "right-3" : "left-3"
               )}
             >
-              {message.reaction && (
-                <span
-                  className="text-[13px] drop-shadow-[0_0.5px_0.5px_rgba(0,0,0,0.15)] filter"
-                  title="Your reaction"
-                >
-                  {message.reaction}
-                </span>
-              )}
-              {message.aiReaction && (
-                <span
-                  className="text-[11px] opacity-85 filter drop-shadow-[0_0.5px_0.5px_rgba(0,0,0,0.1)]"
-                  title="Hprime reaction"
-                >
-                  {message.aiReaction}
-                </span>
+              {message.reaction === message.aiReaction ? (
+                <div className="flex items-center gap-0.5">
+                  <span className="text-[13px]" title="Both reacted">{message.reaction}</span>
+                  <span className="text-[9px] font-bold text-muted-foreground ml-0.5">2</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1">
+                  {message.reaction && (
+                    <span className="text-[13px]" title="Your reaction">
+                      {message.reaction}
+                    </span>
+                  )}
+                  {message.aiReaction && (
+                    <span className="text-[13px]" title="Admin reaction">
+                      {message.aiReaction}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           )}
+
           {/* Integrated One-Tap Reaction Popup aligned directly to the bubble */}
           {showReactionMenu && (
             <>
@@ -603,6 +632,12 @@ export function ChatMessage({
                   setShowReactionMenu(false);
                   setShowExtendedReactions(false);
                 }} 
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setShowReactionMenu(false);
+                  setShowExtendedReactions(false);
+                }}
               />
               <div className={cn(
                 "absolute bottom-full mb-2.5 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 p-2 border border-border bg-popover/95 dark:bg-popover/98 backdrop-blur-md shadow-2xl rounded-2xl",
@@ -610,11 +645,12 @@ export function ChatMessage({
                 isUser ? "right-2" : "left-2"
               )}>
                 {showExtendedReactions ? (
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-1.5" onClick={(e) => e.stopPropagation()}>
                     <div className="flex justify-between items-center px-1 pb-1 border-b border-border/60">
                       <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Reactions</span>
                       <button 
                         onClick={(e) => { e.stopPropagation(); setShowExtendedReactions(false); }}
+                        onTouchStart={(e) => { e.preventDefault(); e.stopPropagation(); setShowExtendedReactions(false); }}
                         className="text-[10px] text-primary hover:underline font-bold"
                       >
                         Back
@@ -627,7 +663,15 @@ export function ChatMessage({
                           onClick={(e) => {
                             e.stopPropagation();
                             if (navigator.vibrate) navigator.vibrate(20);
-                            onReaction?.(message.id, message.reaction === emoji ? null : emoji);
+                            handleSelectEmoji(emoji);
+                            setShowReactionMenu(false);
+                            setShowExtendedReactions(false);
+                          }}
+                          onTouchStart={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (navigator.vibrate) navigator.vibrate(20);
+                            handleSelectEmoji(emoji);
                             setShowReactionMenu(false);
                             setShowExtendedReactions(false);
                           }}
@@ -639,14 +683,21 @@ export function ChatMessage({
                     </div>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between px-1 py-0.5">
-                    {QUICK_EMOJIS.map(emoji => (
+                  <div className="flex items-center justify-between px-1 py-0.5" onClick={(e) => e.stopPropagation()}>
+                    {quickEmojis.map(emoji => (
                       <button
                         key={emoji}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (navigator.vibrate) navigator.vibrate(20);
-                          onReaction?.(message.id, message.reaction === emoji ? null : emoji);
+                          handleSelectEmoji(emoji);
+                          setShowReactionMenu(false);
+                        }}
+                        onTouchStart={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (navigator.vibrate) navigator.vibrate(20);
+                          handleSelectEmoji(emoji);
                           setShowReactionMenu(false);
                         }}
                         className="text-xl hover:scale-125 transition-transform p-1 select-none active:scale-90"
@@ -656,6 +707,7 @@ export function ChatMessage({
                     ))}
                     <button
                       onClick={(e) => { e.stopPropagation(); setShowExtendedReactions(true); }}
+                      onTouchStart={(e) => { e.preventDefault(); e.stopPropagation(); setShowExtendedReactions(true); }}
                       className="text-lg hover:scale-125 transition-transform p-1 select-none text-muted-foreground hover:text-foreground font-bold active:scale-90"
                       title="More emojis"
                     >

@@ -155,7 +155,7 @@ export function ChatConversationView({
 
   // Sticker pack states
   const [showStickerMenu, setShowStickerMenu] = useState(false);
-  const [pickerTab, setPickerTab] = useState<"emojis" | "stickers">("emojis");
+  const [pickerTab, setPickerTab] = useState<"emojis" | "stickers">("stickers");
   const [stickerSets, setStickerSets] = useState<StickerSet[]>([]);
   const [activeSetIndex, setActiveSetIndex] = useState(0);
   const [loadingStickers, setLoadingStickers] = useState(false);
@@ -169,6 +169,33 @@ export function ChatConversationView({
         setRecentStickers(JSON.parse(saved));
       }
     } catch {}
+  }, []);
+
+  // Unlock audio context and autoplay on first user interaction
+  useEffect(() => {
+    const unlock = () => {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        try {
+          const context = new AudioCtx();
+          if (context.state === "suspended") context.resume();
+        } catch {}
+      }
+      try {
+        const dummy = new Audio("data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA");
+        dummy.volume = 0.01;
+        dummy.play().catch(() => {});
+      } catch {}
+      
+      document.removeEventListener("click", unlock, true);
+      document.removeEventListener("touchstart", unlock, true);
+    };
+    document.addEventListener("click", unlock, true);
+    document.addEventListener("touchstart", unlock, true);
+    return () => {
+      document.removeEventListener("click", unlock, true);
+      document.removeEventListener("touchstart", unlock, true);
+    };
   }, []);
 
   // Track sticker as recently used when sent
