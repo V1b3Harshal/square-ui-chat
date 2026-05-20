@@ -637,7 +637,6 @@ export function ChatMessage({
                     <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Reactions</span>
                     <button 
                       onClick={(e) => { e.stopPropagation(); setShowExtendedReactions(false); }}
-                      onTouchStart={(e) => { e.preventDefault(); e.stopPropagation(); setShowExtendedReactions(false); }}
                       className="text-[10px] text-primary hover:underline font-bold"
                     >
                       Back
@@ -648,14 +647,6 @@ export function ChatMessage({
                       <button
                         key={emoji}
                         onClick={(e) => {
-                          e.stopPropagation();
-                          if (navigator.vibrate) navigator.vibrate(20);
-                          handleSelectEmoji(emoji);
-                          setShowReactionMenu(false);
-                          setShowExtendedReactions(false);
-                        }}
-                        onTouchStart={(e) => {
-                          e.preventDefault();
                           e.stopPropagation();
                           if (navigator.vibrate) navigator.vibrate(20);
                           handleSelectEmoji(emoji);
@@ -680,21 +671,19 @@ export function ChatMessage({
                         handleSelectEmoji(emoji);
                         setShowReactionMenu(false);
                       }}
-                      onTouchStart={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (navigator.vibrate) navigator.vibrate(20);
-                        handleSelectEmoji(emoji);
-                        setShowReactionMenu(false);
-                      }}
                       className="text-xl hover:scale-125 transition-transform p-1 select-none active:scale-90"
                     >
                       {emoji}
                     </button>
                   ))}
                   <button
-                    onClick={(e) => { e.stopPropagation(); setShowExtendedReactions(true); }}
-                    onTouchStart={(e) => { e.preventDefault(); e.stopPropagation(); setShowExtendedReactions(true); }}
+                    onClick={(e) => { 
+                      e.stopPropagation(); 
+                      // 50ms delay lets touch/click tap finish completely to prevent target bleed-through
+                      setTimeout(() => {
+                        setShowExtendedReactions(true); 
+                      }, 50);
+                    }}
                     className="text-lg hover:scale-125 transition-transform p-1 select-none text-muted-foreground hover:text-foreground font-bold active:scale-90"
                     title="More emojis"
                   >
