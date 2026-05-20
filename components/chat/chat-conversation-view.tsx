@@ -237,21 +237,33 @@ export function ChatConversationView({
   // Silently refresh sticker packs in background when picker menu is opened
   useEffect(() => {
     if (showStickerMenu && onSendSticker) {
-      fetch("/api/stickers")
-        .then(res => res.json())
-        .then(data => {
-          if (Array.isArray(data)) {
-            const filtered = data.filter(set => 
-              set.name !== "zooit" && 
-              set.name !== "linefriends" && 
-              set.name !== "line_friends" &&
-              !set.name.toLowerCase().includes("zoo") &&
-              !set.name.toLowerCase().includes("line")
-            );
-            setStickerSets(filtered);
-          }
-        })
-        .catch(err => console.error("Failed to refresh stickers in background", err));
+      const refresh = () => {
+        fetch("/api/stickers")
+          .then(res => res.json())
+          .then(data => {
+            if (Array.isArray(data)) {
+              const filtered = data.filter(set => 
+                set.name !== "zooit" && 
+                set.name !== "linefriends" && 
+                set.name !== "line_friends" &&
+                !set.name.toLowerCase().includes("zoo") &&
+                !set.name.toLowerCase().includes("line")
+              );
+              // Avoid setting state and causing re-renders if no changes are detected
+              setStickerSets(prev => {
+                if (JSON.stringify(prev) !== JSON.stringify(filtered)) {
+                  return filtered;
+                }
+                return prev;
+              });
+            }
+          })
+          .catch(err => console.error("Failed to refresh stickers in background", err));
+      };
+
+      refresh();
+      const interval = setInterval(refresh, 3000);
+      return () => clearInterval(interval);
     }
   }, [showStickerMenu, onSendSticker]);
 

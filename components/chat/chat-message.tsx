@@ -287,6 +287,7 @@ export function ChatMessage({
   const isUser = message.sender === "user";
   const isSingleEmo = message.content ? isSingleEmoji(message.content) : false;
   const [animFailed, setAnimFailed] = useState(false);
+  const [stickerLoaded, setStickerLoaded] = useState(false);
   
   const emojiSegments = message.content ? getEmojiSegments(message.content) : [];
   const isDoubleEmo = emojiSegments.length === 2;
@@ -359,13 +360,33 @@ export function ChatMessage({
           {message.isSticker && message.imageUrl && (
             <div 
               onClick={() => onStickerClick?.(message.imageUrl!)}
-              className="relative max-w-[120px] max-h-[120px] select-none cursor-pointer group/sticker"
+              className="relative min-w-[90px] min-h-[90px] max-w-[120px] max-h-[120px] select-none cursor-pointer group/sticker flex items-center justify-center"
               title="Click to view pack"
             >
+              {!stickerLoaded && (
+                <div className="absolute inset-0 flex items-center justify-center bg-muted/20 dark:bg-muted/10 rounded-2xl border border-border/20 shadow-inner animate-pulse size-full min-w-[90px] min-h-[90px]">
+                  <span className="text-[10px] text-muted-foreground/60 font-bold tracking-widest uppercase animate-pulse select-none">
+                    ⌛
+                  </span>
+                </div>
+              )}
               {message.imageUrl.endsWith(".webm") || message.imageUrl.includes(".webm?") ? (
-                <video src={message.imageUrl} autoPlay loop muted playsInline className="w-full h-full object-contain animate-in fade-in duration-200" />
+                <video 
+                  src={message.imageUrl} 
+                  autoPlay 
+                  loop 
+                  muted 
+                  playsInline 
+                  onLoadedData={() => setStickerLoaded(true)}
+                  className={cn("w-full h-full object-contain animate-in fade-in duration-200", !stickerLoaded && "opacity-0 absolute")} 
+                />
               ) : (
-                <img src={message.imageUrl} alt="sticker" className="w-full h-full object-contain animate-in fade-in duration-200" />
+                <img 
+                  src={message.imageUrl} 
+                  alt="sticker" 
+                  onLoad={() => setStickerLoaded(true)}
+                  className={cn("w-full h-full object-contain animate-in fade-in duration-200", !stickerLoaded && "opacity-0 absolute")} 
+                />
               )}
               {(message.reaction || message.aiReaction) && (
                 <div className="absolute bottom-1 right-1 z-30 flex items-center gap-1 select-none animate-in zoom-in-75 duration-150">
@@ -409,6 +430,15 @@ export function ChatMessage({
                 isUser={isUser}
                 onEnded={() => onExpire?.(message.id)}
               />
+            </div>
+          )}
+
+          {/* Premium Typing Dots Indicator */}
+          {!message.content && !message.imageUrl && !message.audioUrl && (
+            <div className="flex items-center gap-1.5 py-2 px-1.5 select-none text-muted-foreground/80 dark:text-muted-foreground/60">
+              <div className="size-2 rounded-full bg-current animate-[pulse_1s_infinite_0ms]" />
+              <div className="size-2 rounded-full bg-current animate-[pulse_1s_infinite_200ms]" />
+              <div className="size-2 rounded-full bg-current animate-[pulse_1s_infinite_400ms]" />
             </div>
           )}
 
