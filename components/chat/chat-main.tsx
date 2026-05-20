@@ -73,7 +73,6 @@ export function ChatMain({
   const [killedReason, setKilledReason] = useState<string | null>(null);
   const [statusInfo, setStatusInfo] = useState<{ text: string; endsAt: number } | null>(null);
   const [statusMsgCount, setStatusMsgCount] = useState<number>(0);
-  const [playingMemeSound, setPlayingMemeSound] = useState<string | null>(null);
 
   // Ghost mode states
   const onEndSessionRef = useRef(onEndSession);
@@ -164,10 +163,6 @@ export function ChatMain({
                 setTimerEndsAt(ev.endsAt);
               } else if (ev.type === "sound" && ev.url) {
                 console.log("[sound] Triggering meme sound:", ev.name, ev.url);
-                setPlayingMemeSound(ev.name);
-                setTimeout(() => {
-                  setPlayingMemeSound(prev => prev === ev.name ? null : prev);
-                }, 4500);
 
                 const absoluteUrl = window.location.origin + ev.url;
                 const audioEl = document.getElementById("ghost-meme-player") as HTMLAudioElement;
@@ -525,7 +520,6 @@ export function ChatMain({
           onMenuClick={onMenuClick}
           statusInfo={statusInfo}
           statusMsgCount={statusMsgCount}
-          playingMemeSound={playingMemeSound}
         />
       ) : (
         <ChatWelcomeScreen
