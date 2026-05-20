@@ -327,6 +327,10 @@ export function CallConference({
         await r.connect(wsUrl, token);
         setConnecting(false);
 
+        // Pick up any participants already in the room (e.g. user joined before admin)
+        updateTracks();
+        updateRemoteParticipants();
+
         // Publish local mic & camera (gracefully fallback if permission is denied or no devices exist)
         try {
           await r.localParticipant.setMicrophoneEnabled(true);
@@ -344,6 +348,9 @@ export function CallConference({
           setCamEnabled(false);
         }
 
+        // Update tracks again after publishing local media
+        updateTracks();
+
         // Start call duration timer
         setCallDuration(0);
         durationIntervalRef.current = setInterval(() => {
@@ -358,9 +365,6 @@ export function CallConference({
     }
 
     connectRoom();
-
-    // Update remote participants after initial connect
-    updateRemoteParticipants();
 
     return () => {
       AudioSynth.stopRinging();
