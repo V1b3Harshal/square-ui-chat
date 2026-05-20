@@ -319,6 +319,7 @@ export function ChatMessage({
   const [mixFailed, setMixFailed] = useState(false);
   const [mixSwap, setMixSwap] = useState(false);
   const [interactAnim, setInteractAnim] = useState(false);
+  const [playEmojiAnim, setPlayEmojiAnim] = useState(true);
 
   useEffect(() => {
     if (interactAnim) {
@@ -326,6 +327,14 @@ export function ChatMessage({
       return () => clearTimeout(t);
     }
   }, [interactAnim]);
+
+  useEffect(() => {
+    if (!playEmojiAnim) return;
+    const t = setTimeout(() => {
+      setPlayEmojiAnim(false);
+    }, 2800);
+    return () => clearTimeout(t);
+  }, [playEmojiAnim]);
 
   useEffect(() => {
     if (!showReactionMenu) return;
@@ -507,11 +516,13 @@ export function ChatMessage({
               const cleanPoints = codePoints.filter(cp => cp && cp !== "fe0f" && cp !== "fe0e");
               const hexStr = cleanPoints.join("_");
               const animUrl = `https://fonts.gstatic.com/s/e/notoemoji/latest/${hexStr}/512.gif`;
+              const staticUrl = `https://fonts.gstatic.com/s/e/notoemoji/latest/${hexStr}/512.png`;
 
               if (animFailed) {
                 return (
                   <p
                     onClick={() => {
+                      if (navigator.vibrate) navigator.vibrate(15);
                       setInteractAnim(false);
                       setTimeout(() => setInteractAnim(true), 10);
                     }}
@@ -528,10 +539,12 @@ export function ChatMessage({
               return (
                 <div className="flex items-center justify-center py-1 select-none">
                   <img
-                    src={animUrl}
+                    src={playEmojiAnim ? animUrl : staticUrl}
                     alt={message.content}
                     onError={() => setAnimFailed(true)}
                     onClick={() => {
+                      if (navigator.vibrate) navigator.vibrate(15);
+                      setPlayEmojiAnim(true);
                       setInteractAnim(false);
                       setTimeout(() => setInteractAnim(true), 10);
                     }}
