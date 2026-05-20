@@ -59,10 +59,12 @@ export default function ChatPage() {
       {showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
       
       <div className="flex flex-1 overflow-hidden">
-        <div className="hidden md:block w-64 border-r border-border z-10 bg-sidebar">
+        {/* Desktop Sidebar (Always visible) */}
+        <div className="hidden md:block w-72 shrink-0 border-r border-border bg-sidebar h-full">
           <ChatSidebar userName={userName} />
         </div>
 
+        {/* Sliding drawer sidebar for mobile */}
         <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
           <SheetContent
             side="left"
@@ -72,7 +74,8 @@ export default function ChatPage() {
           </SheetContent>
         </Sheet>
 
-        <div className="flex flex-1 flex-col overflow-hidden relative">
+        {/* Floating Capsule Chat Container */}
+        <div className="flex-grow flex-1 flex flex-col overflow-hidden relative bg-secondary/20 dark:bg-[#09090b] p-0 md:p-3">
           {!isConversationStarted && (
             <div className="flex md:hidden items-center justify-between border-b border-border px-4 h-14 bg-background z-20">
               <Button
@@ -84,18 +87,16 @@ export default function ChatPage() {
               </Button>
 
               <div className="flex items-center gap-2">
-                <Button variant="ghost" size="icon-sm">
-                  <Github className="size-4" />
-                </Button>
+
                 <ThemeToggle />
               </div>
             </div>
           )}
 
-          <div className="flex-1 overflow-hidden relative">
+          <div className="flex-1 overflow-hidden relative md:rounded-2xl md:border md:border-border/40 md:shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:md:shadow-[0_8px_30px_rgb(0,0,0,0.22)] bg-card flex flex-col">
             <GridPattern className="pointer-events-none" />
 
-            <div className="relative z-10 h-full">
+            <div className="relative z-10 h-full flex flex-col">
               <ChatMain 
                 isGhostMode={isGhostMode} 
                 sessionId={sessionId} 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon, Sticker, Keyboard, Trash2, Check } from "lucide-react";
@@ -153,6 +153,55 @@ export function ChatConversationView({
   const [stickerSets, setStickerSets] = useState<StickerSet[]>([]);
   const [activeSetIndex, setActiveSetIndex] = useState(0);
   const [loadingStickers, setLoadingStickers] = useState(false);
+  const [recentStickers, setRecentStickers] = useState<Sticker[]>([]);
+
+  // Load recently used stickers from local storage on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("ghost:recent_stickers");
+      if (saved) {
+        setRecentStickers(JSON.parse(saved));
+      }
+    } catch {}
+  }, []);
+
+  // Track sticker as recently used when sent
+  const trackRecentSticker = useCallback((fileId: string, rawUrl: string, imageUrl: string, isVideo?: boolean) => {
+    setRecentStickers(prev => {
+      const filtered = prev.filter(s => s.file_id !== fileId);
+      const updated: Sticker[] = [
+        { 
+          file_id: fileId, 
+          rawUrl, 
+          imageUrl, 
+          is_video: isVideo || false,
+          is_animated: false,
+          emoji: ""
+        },
+        ...filtered
+      ].slice(0, 16);
+      try {
+        localStorage.setItem("ghost:recent_stickers", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  }, []);
+
+  // Compute sticker sets dynamically to inject recent stickers
+  const memoizedStickerSets = useMemo(() => {
+    return stickerSets.map(set => {
+      if (set.name === "favorites") {
+        return {
+          ...set,
+          title: "Recent",
+          stickers: recentStickers.length > 0 
+            ? [...recentStickers, ...set.stickers.filter(s => !recentStickers.some(r => r.file_id === s.file_id))]
+            : set.stickers
+        };
+      }
+      return set;
+    });
+  }, [stickerSets, recentStickers]);
 
   // Load stickers pack list on mount
   useEffect(() => {
@@ -162,13 +211,74 @@ export function ChatConversationView({
         .then(res => res.json())
         .then(data => {
           if (Array.isArray(data)) {
-            setStickerSets(data);
+            // Filter out default packs like "zooit" or "linefriends"
+            const filtered = data.filter(set => 
+              set.name !== "zooit" && 
+              set.name !== "linefriends" && 
+              set.name !== "line_friends" &&
+              !set.name.toLowerCase().includes("zoo") &&
+              !set.name.toLowerCase().includes("line")
+            );
+            setStickerSets(filtered);
           }
         })
         .catch(err => console.error("Failed to load stickers", err))
         .finally(() => setLoadingStickers(false));
     }
   }, [onSendSticker, stickerSets.length]);
+
+  // ── Multi-selection and Copy feature ──
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [copySuccess, setCopySuccess] = useState(false);
+
+  const handleLongPress = useCallback((id: string) => {
+    setIsSelectionMode(true);
+    setSelectedMessageIds([id]);
+  }, []);
+
+  const handleToggleSelect = useCallback((id: string) => {
+    setSelectedMessageIds(prev => {
+      const exists = prev.includes(id);
+      let next;
+      if (exists) {
+        next = prev.filter(x => x !== id);
+      } else {
+        next = [...prev, id];
+      }
+      if (next.length === 0) {
+        setIsSelectionMode(false);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedMessageIds([]);
+    setIsSelectionMode(false);
+  }, []);
+
+  const handleCopySelected = useCallback(() => {
+    const selectedTexts = messages
+      .filter(msg => selectedMessageIds.includes(msg.id) && msg.content && !msg.isSticker && !msg.audioUrl && !msg.imageUrl)
+      .map(msg => {
+        const senderName = msg.sender === "user" ? "You" : "Hprime AI";
+        return `[${senderName}]: ${msg.content}`;
+      })
+      .join("\n\n");
+
+    if (selectedTexts) {
+      navigator.clipboard.writeText(selectedTexts)
+        .then(() => {
+          setCopySuccess(true);
+          setTimeout(() => {
+            setCopySuccess(false);
+            handleClearSelection();
+          }, 1500);
+        })
+        .catch(err => console.error("Failed to copy selected text", err));
+    }
+  }, [messages, selectedMessageIds, handleClearSelection]);
 
   // ── Voice recording state ──
   const [isRecording, setIsRecording] = useState(false);
@@ -326,15 +436,20 @@ export function ChatConversationView({
   };
 
   const handleStickerClick = (imgUrl: string) => {
-    const idx = stickerSets.findIndex(set => 
+    let idx = stickerSets.findIndex(set =>
       set.stickers.some(st => st.imageUrl === imgUrl || st.rawUrl === imgUrl)
     );
+    // Fallback to favorites/recent pack if unrecognized
+    if (idx === -1) {
+      idx = stickerSets.findIndex(set => set.name === "favorites");
+    }
+    setPickerTab("stickers");
     if (idx !== -1) {
       setActiveSetIndex(idx);
-      setShowStickerMenu(true);
-    } else {
-      setShowStickerMenu(true);
+    } else if (stickerSets.length > 0) {
+      setActiveSetIndex(0);
     }
+    setShowStickerMenu(true);
   };
 
   const setMessageRef = (id: string, el: HTMLDivElement | null) => {
@@ -350,69 +465,100 @@ export function ChatConversationView({
 
   return (
     <div className="flex h-full flex-col">
-      {/* ── Header bar ── */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 sticky top-0 z-50 bg-background/80 backdrop-blur-md shadow-sm">
-        {/* Admin online status */}
-        <div className="flex-1 flex items-center gap-2">
-          {onMenuClick && (
+      {/* ── Header bar (Conditional selection mode or default) ── */}
+      {isSelectionMode ? (
+        <div className="flex items-center justify-between px-4 py-3 border-b border-primary/30 sticky top-0 z-50 bg-primary/10 dark:bg-primary/20 backdrop-blur-md shadow-md animate-in slide-in-from-top duration-200">
+          <div className="flex items-center gap-3">
             <Button
               variant="ghost"
               size="icon"
-              onClick={onMenuClick}
-              className="md:hidden size-9 rounded-full bg-secondary/50 flex items-center justify-center shrink-0"
-              title="Open menu"
+              onClick={handleClearSelection}
+              className="size-9 rounded-full hover:bg-primary/20 flex items-center justify-center shrink-0"
+              title="Cancel Selection"
             >
-              <MenuIcon className="size-5 text-muted-foreground" />
+              <XIcon className="size-5 text-primary" />
             </Button>
-          )}
-          {adminLastSeen && (
-            <div className="flex items-center gap-1.5">
-              {Date.now() - adminLastSeen < 30000 ? (
-                <><span className="size-2 rounded-full bg-emerald-500 animate-pulse" /><span className="text-xs text-muted-foreground font-medium">online</span></>
+            <span className="text-sm font-semibold text-primary">
+              {selectedMessageIds.length} Selected
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="default"
+              onClick={handleCopySelected}
+              className="h-9 px-4 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold flex items-center gap-1.5 shadow-md hover:scale-105 active:scale-95 transition-all"
+            >
+              {copySuccess ? (
+                <><Check className="size-4 animate-in zoom-in duration-200" /> Copied!</>
               ) : (
-                <><span className="size-2 rounded-full bg-muted-foreground/40" /><span className="text-xs text-muted-foreground font-medium">{formatLastSeen(adminLastSeen)}</span></>
+                <>
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="size-3.5"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  Copy Text
+                </>
               )}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between px-4 py-3 border-b border-sidebar-border sticky top-0 z-50 bg-sidebar/80 dark:bg-sidebar/95 backdrop-blur-md shadow-sm">
+          {/* Admin online status */}
+          <div className="flex-1 flex items-center gap-2">
+            {onMenuClick && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onMenuClick}
+                className="md:hidden size-9 rounded-full bg-secondary/50 flex items-center justify-center shrink-0"
+                title="Open menu"
+              >
+                <MenuIcon className="size-5 text-muted-foreground" />
+              </Button>
+            )}
+            {adminLastSeen && (
+              <div className="flex items-center gap-1.5">
+                {Date.now() - adminLastSeen < 30000 ? (
+                  <><span className="size-2 rounded-full bg-emerald-500 animate-pulse" /><span className="text-xs text-muted-foreground font-medium">online</span></>
+                ) : (
+                  <><span className="size-2 rounded-full bg-muted-foreground/40" /><span className="text-xs text-muted-foreground font-medium">{formatLastSeen(adminLastSeen)}</span></>
+                )}
+              </div>
+            )}
+          </div>
+          {/* Timer countdown pill */}
+          {timeLeft !== null && timeLeft > 0 && (
+            <div className="text-xs font-mono px-2 py-1 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold shrink-0">
+              ⏱ {formatTime(timeLeft)}
             </div>
           )}
-        </div>
-        {/* Timer countdown pill */}
-        {timeLeft !== null && timeLeft > 0 && (
-          <div className="text-xs font-mono px-2 py-1 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold shrink-0">
-            ⏱ {formatTime(timeLeft)}
-          </div>
-        )}
-        <div className="flex-1 flex justify-end items-center gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <Button variant="ghost" size="icon" asChild className="size-9 rounded-full bg-secondary/50 flex items-center justify-center shrink-0">
-              <a href="https://github.com" target="_blank" rel="noreferrer">
-                <Github className="size-4 text-muted-foreground" />
-              </a>
+          <div className="flex-1 flex justify-end items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
+
+              <ThemeToggle />
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setPrivacyMode(!privacyMode)}
+              className="size-9 rounded-full bg-secondary/50"
+              title={privacyMode ? "Show all messages" : "Hide older messages"}
+            >
+              {privacyMode ? (
+                <EyeOffIcon className="size-4 text-muted-foreground" />
+              ) : (
+                <EyeIcon className="size-4 text-muted-foreground" />
+              )}
             </Button>
-            <ThemeToggle />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onReset}
+              className="size-9 rounded-full border border-border/50 bg-secondary/50 hover:bg-destructive/10 hover:text-destructive"
+            >
+              <XIcon className="size-4 text-muted-foreground" />
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setPrivacyMode(!privacyMode)}
-            className="size-9 rounded-full bg-secondary/50"
-            title={privacyMode ? "Show all messages" : "Hide older messages"}
-          >
-            {privacyMode ? (
-              <EyeOffIcon className="size-4 text-muted-foreground" />
-            ) : (
-              <EyeIcon className="size-4 text-muted-foreground" />
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onReset}
-            className="size-9 rounded-full border border-border/50 bg-secondary/50 hover:bg-destructive/10 hover:text-destructive"
-          >
-            <XIcon className="size-4 text-muted-foreground" />
-          </Button>
         </div>
-      </div>
+      )}
 
       {/* ── Session ended / replaced banner ── */}
       {showEnded && (
@@ -422,8 +568,8 @@ export function ChatConversationView({
             {killedReason === "replaced"
               ? "Someone else joined. This session ended."
               : killedReason === "timer"
-              ? "Time's up. Session closed."
-              : "Session ended."}
+                ? "Time's up. Session closed."
+                : "Session ended."}
           </p>
           <button onClick={() => setShowEnded(false)} className="text-muted-foreground/40 hover:text-muted-foreground text-sm">×</button>
         </div>
@@ -432,11 +578,11 @@ export function ChatConversationView({
       {/* ── Messages area (bottom-anchored like WhatsApp with static background) ── */}
       <div className="flex-1 relative overflow-hidden bg-[#e5ddd5] dark:bg-background">
         {/* Fixed Stationary Background Wallpaper */}
-        <div 
-          className="absolute inset-0 pointer-events-none opacity-[0.85] dark:opacity-[0.75] dark:invert bg-repeat mix-blend-multiply dark:mix-blend-normal dark:brightness-150 dark:contrast-150 z-0"
+        <div
+          className="absolute inset-0 pointer-events-none opacity-[0.06] invert bg-repeat mix-blend-multiply dark:mix-blend-screen dark:opacity-[0.18] dark:invert-0 z-0"
           style={{
             backgroundImage: "url('/bg-chat-tile-dark.png')",
-            backgroundSize: "420px",
+            backgroundSize: "840px",
           }}
         />
         {/* Absolute Scrollable Container */}
@@ -464,6 +610,10 @@ export function ChatConversationView({
                     onReaction={onReaction}
                     onExpire={onExpire}
                     onStickerClick={handleStickerClick}
+                    isSelected={selectedMessageIds.includes(msg.id)}
+                    isSelectionMode={isSelectionMode}
+                    onToggleSelect={() => handleToggleSelect(msg.id)}
+                    onLongPress={() => handleLongPress(msg.id)}
                   />
                 </div>
               ))}
@@ -473,9 +623,9 @@ export function ChatConversationView({
       </div>
 
       {/* ── Input area ── */}
-      <div className="border-t border-border px-3 md:px-6 py-2">
+      <div className="px-3 md:px-6 py-3 bg-sidebar dark:bg-sidebar border-t border-sidebar-border/60">
         <div className="max-w-[640px] mx-auto relative">
-          
+
           {/* Suggested stickers suggestion row */}
           {suggestions.length > 0 && onSendSticker && (
             <div className="absolute bottom-16 left-0 right-0 bg-card border border-border rounded-2xl shadow-xl p-2.5 z-50 flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150">
@@ -543,8 +693,8 @@ export function ChatConversationView({
 
           <div className="flex items-center gap-2 w-full">
             {/* Unified Input Capsule */}
-            <div className="flex-1 rounded-[24px] border border-border/80 bg-background dark:bg-secondary/40 shadow-inner flex items-center px-1.5 py-1 min-h-[44px] relative">
-              
+            <div className="flex-1 rounded-[24px] border border-border/40 bg-background/55 dark:bg-[#1a1a1c]/60 backdrop-blur-md shadow-inner flex items-center px-1.5 py-1 min-h-[44px] relative">
+
               {/* Sticker Picker Button (Sticker/Keyboard toggle) */}
               {onSendSticker && !isRecording && (
                 <button
@@ -712,82 +862,83 @@ export function ChatConversationView({
                   </button>
                 </div>
               )}
-
             </div>
 
             {/* Floating Action Button (Mic/Send) */}
             <div className="shrink-0">
-              {message.trim() || imageUrl || !onVoiceSend ? (
-                <Button
-                  size="icon"
-                  onClick={handleSend}
-                  onMouseDown={(e) => e.preventDefault()}
-                  disabled={!message.trim() && !imageUrl}
-                  className="size-11 rounded-full shadow-md bg-primary hover:bg-primary/95 text-primary-foreground transition-all hover:scale-105 active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
-                  title="Send message"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-                </Button>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={isRecording ? stopRecording : startRecording}
-                  onMouseDown={(e) => e.preventDefault()}
-                  className={cn(
-                    "size-11 rounded-full shadow-md transition-all flex items-center justify-center shrink-0",
-                    isRecording
-                      ? "border-red-400/60 bg-red-50 dark:bg-red-950/40 text-red-500 hover:bg-red-100"
-                      : "border border-border dark:border-input bg-background dark:bg-[#1e2d3b] text-muted-foreground hover:bg-accent"
-                  )}
-                  title={isRecording ? "Stop recording" : "Record voice"}
-                >
-                  {isRecording
-                    ? <StopCircleIcon className="size-5 text-red-500 animate-pulse" />
-                    : <MicIcon className="size-5 text-muted-foreground" />}
-                </Button>
-              )}
+                {message.trim() || imageUrl || !onVoiceSend ? (
+                  <Button
+                    size="icon"
+                    onClick={handleSend}
+                    onMouseDown={(e) => e.preventDefault()}
+                    disabled={!message.trim() && !imageUrl}
+                    className="size-11 rounded-full shadow-md bg-primary hover:bg-primary/95 text-primary-foreground transition-all hover:scale-105 active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
+                    title="Send message"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={isRecording ? stopRecording : startRecording}
+                    onMouseDown={(e) => e.preventDefault()}
+                    className={cn(
+                      "size-11 rounded-full shadow-md transition-all flex items-center justify-center shrink-0",
+                      isRecording
+                        ? "border-red-400/60 bg-red-50 dark:bg-red-950/40 text-red-500 hover:bg-red-100"
+                        : "border border-border/40 bg-background/55 dark:bg-[#1e2d3b]/60 backdrop-blur-md text-muted-foreground hover:bg-accent"
+                    )}
+                    title={isRecording ? "Stop recording" : "Record voice"}
+                  >
+                    {isRecording
+                      ? <StopCircleIcon className="size-5 text-red-500 animate-pulse" />
+                      : <MicIcon className="size-5 text-muted-foreground" />}
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* ── Unified Emoji & Sticker Picker Menu (statically positioned at bottom like software keyboard) ── */}
+            {/* ── Unified Emoji & Sticker Picker Menu (Desktop: Upward Popover, Mobile: Bottom Sliding Deck) ── */}
       {showStickerMenu && (
-        <div className="w-full border-t border-border bg-card p-3.5 shrink-0 flex flex-col h-[280px] animate-in slide-in-from-bottom duration-250 ease-out z-10 relative">
-          {/* Main Tab Switcher */}
-          <div className="flex border-b border-border pb-2 mb-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setPickerTab("emojis")}
-              className={cn(
-                "flex-1 py-1 text-center text-xs font-bold transition-all border-b-2",
-                pickerTab === "emojis"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              )}
-            >
-              Emojis
-            </button>
-            {onSendSticker && (
+        <div className="w-full border-t border-sidebar-border bg-sidebar p-3 shrink-0 flex flex-col h-[280px] animate-in slide-in-from-bottom duration-250 ease-out z-40 relative md:absolute md:bottom-20 md:right-6 md:w-[350px] md:h-[350px] md:rounded-2xl md:border md:border-sidebar-border/80 md:shadow-2xl md:bg-sidebar/95 md:backdrop-blur-md md:border-t-0">
+          {/* Main Tab Switcher as a small, high-end floating pill */}
+          <div className="flex justify-center mb-3 shrink-0">
+            <div className="inline-flex items-center gap-1 bg-muted/65 p-1 rounded-full border border-border/40">
               <button
                 type="button"
-                onClick={() => setPickerTab("stickers")}
+                onClick={() => setPickerTab("emojis")}
                 className={cn(
-                  "flex-1 py-1 text-center text-xs font-bold transition-all border-b-2",
-                  pickerTab === "stickers"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
+                  "px-4 py-1 rounded-full text-xs font-bold transition-all",
+                  pickerTab === "emojis"
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                Stickers
+                Emojis
               </button>
-            )}
+              {onSendSticker && (
+                <button
+                  type="button"
+                  onClick={() => setPickerTab("stickers")}
+                  className={cn(
+                    "px-4 py-1 rounded-full text-xs font-bold transition-all",
+                    pickerTab === "stickers"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Stickers
+                </button>
+              )}
+            </div>
           </div>
 
           {pickerTab === "emojis" ? (
-            /* Emoji Picker Grid */
-            <div className="flex-1 overflow-y-auto grid grid-cols-8 gap-2.5 no-scrollbar justify-items-center py-1">
+            /* Emoji Picker Grid with optimized spaces */
+            <div className="flex-1 overflow-y-auto grid grid-cols-8 gap-2 no-scrollbar justify-items-center py-1.5 px-0.5">
               {UNIQUE_EMOJIS.map((emo) => (
                 <button
                   key={emo}
@@ -805,33 +956,62 @@ export function ChatConversationView({
           ) : (
             /* Sticker Picker Grid */
             <div className="flex-1 flex flex-col min-h-0">
-              {/* Sticker Sets Header */}
-              <div className="flex gap-1.5 overflow-x-auto pb-2 border-b border-border/60 no-scrollbar shrink-0">
-                {stickerSets.map((set, idx) => (
-                  <button
-                    key={set.name}
-                    type="button"
-                    onClick={() => setActiveSetIndex(idx)}
-                    className={cn(
-                      "px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors",
-                      activeSetIndex === idx
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground hover:bg-accent"
-                    )}
-                  >
-                    {set.title}
-                  </button>
-                ))}
+              {/* Sticker Sets Header (Space-saving categorization using first sticker of pack!) */}
+              <div className="flex gap-2 overflow-x-auto pb-2 mb-2 border-b border-sidebar-border/60 no-scrollbar shrink-0">
+                {memoizedStickerSets.map((set: StickerSet, idx: number) => {
+                  if (set.name === "favorites") {
+                    return (
+                      <button
+                        key={set.name}
+                        type="button"
+                        onClick={() => setActiveSetIndex(idx)}
+                        className={cn(
+                          "size-8 rounded-full flex items-center justify-center shrink-0 border transition-all text-xs",
+                          activeSetIndex === idx
+                            ? "border-primary bg-primary/10 text-primary scale-110"
+                            : "border-border/60 bg-transparent hover:bg-muted text-muted-foreground"
+                        )}
+                        title="Recent Stickers"
+                      >
+                        ⭐
+                      </button>
+                    );
+                  }
+
+                  const firstSticker = set.stickers[0];
+                  if (!firstSticker) return null;
+
+                  return (
+                    <button
+                      key={set.name}
+                      type="button"
+                      onClick={() => setActiveSetIndex(idx)}
+                      className={cn(
+                        "size-8 rounded-full overflow-hidden shrink-0 border p-0.5 transition-all flex items-center justify-center bg-transparent",
+                        activeSetIndex === idx
+                          ? "border-primary scale-110 bg-primary/5"
+                          : "border-border/40 hover:bg-muted"
+                      )}
+                      title={set.title}
+                    >
+                      <img 
+                        src={firstSticker.imageUrl} 
+                        alt={set.title} 
+                        className="w-full h-full object-contain pointer-events-none" 
+                      />
+                    </button>
+                  );
+                })}
               </div>
               
-              {/* Grid of stickers */}
-              <div className="flex-1 overflow-y-auto pt-2 grid grid-cols-4 gap-2 no-scrollbar justify-items-center">
+              {/* Grid of stickers with optimized visual spacing */}
+              <div className="flex-1 overflow-y-auto pt-1 grid grid-cols-4 gap-2 no-scrollbar justify-items-center">
                 {loadingStickers ? (
                   <div className="col-span-4 flex flex-col items-center justify-center h-full gap-2 py-8">
-                    <span className="text-xs text-muted-foreground animate-pulse">Loading sticker packs...</span>
+                    <span className="text-xs text-muted-foreground animate-pulse">Loading packs...</span>
                   </div>
-                ) : stickerSets[activeSetIndex]?.stickers.length > 0 ? (
-                  stickerSets[activeSetIndex].stickers.map((st) => (
+                ) : memoizedStickerSets[activeSetIndex]?.stickers.length > 0 ? (
+                  memoizedStickerSets[activeSetIndex].stickers.map((st: Sticker) => (
                     <button
                       key={st.file_id}
                       type="button"
@@ -840,7 +1020,6 @@ export function ChatConversationView({
                           onSendSticker(st.file_id, st.rawUrl, replyingTo || undefined);
                         }
                         setReplyingTo(null);
-                        setShowStickerMenu(false);
                       }}
                       className="size-16 p-1 hover:bg-accent rounded-lg transition-colors flex items-center justify-center select-none"
                     >

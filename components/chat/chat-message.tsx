@@ -19,6 +19,10 @@ interface ChatMessageProps {
   onReaction?: (id: string, emoji: string | null) => void;
   onExpire?: (id: string) => void;
   onStickerClick?: (imageUrl: string) => void;
+  isSelected?: boolean;
+  isSelectionMode?: boolean;
+  onToggleSelect?: () => void;
+  onLongPress?: () => void;
 }
 
 // ── Accurate audio player (RAF-based progress) ──
@@ -269,7 +273,19 @@ const EXTENDED_EMOJIS = [
   "💔", "😭", "😡", "😱", "😴", "😋"
 ];
 
-export function ChatMessage({ message, isCovered = false, onReply, onScrollToMessage, onReaction, onExpire, onStickerClick }: ChatMessageProps) {
+export function ChatMessage({ 
+  message, 
+  isCovered = false, 
+  onReply, 
+  onScrollToMessage, 
+  onReaction, 
+  onExpire, 
+  onStickerClick,
+  isSelected = false,
+  isSelectionMode = false,
+  onToggleSelect,
+  onLongPress
+}: ChatMessageProps) {
   const [showReplyHint, setShowReplyHint] = useState(false);
   const [showReactionMenu, setShowReactionMenu] = useState(false);
   const [showExtendedReactions, setShowExtendedReactions] = useState(false);
@@ -287,6 +303,38 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
   const [mixSwap, setMixSwap] = useState(false);
   const [interactAnim, setInteractAnim] = useState(false);
 
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startCoordinates = useRef({ x: 0, y: 0 });
+
+  const startLongPress = (x: number, y: number) => {
+    // Only allow selection on text messages (with actual content, not stickers/audio/images)
+    if (message.isSticker || message.audioUrl || !message.content || message.imageUrl) return;
+    startCoordinates.current = { x, y };
+    longPressTimer.current = setTimeout(() => {
+      if (onLongPress) {
+        onLongPress();
+        if (typeof window !== "undefined" && navigator.vibrate) {
+          navigator.vibrate(50);
+        }
+      }
+    }, 600);
+  };
+
+  const cancelLongPress = () => {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  };
+
+  const checkMoveDelta = (x: number, y: number) => {
+    const dx = Math.abs(x - startCoordinates.current.x);
+    const dy = Math.abs(y - startCoordinates.current.y);
+    if (dx > 15 || dy > 15) {
+      cancelLongPress();
+    }
+  };
+
   useEffect(() => {
     if (interactAnim) {
       const t = setTimeout(() => setInteractAnim(false), 800);
@@ -294,12 +342,21 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
     }
   }, [interactAnim]);
 
-  const handleTouchStart = (e: React.TouchEvent) => { touchStartX.current = e.touches[0].clientX; };
+  const handleTouchStart = (e: React.TouchEvent) => { 
+    touchStartX.current = e.touches[0].clientX; 
+    startLongPress(e.touches[0].clientX, e.touches[0].clientY);
+  };
   const handleTouchMove = (e: React.TouchEvent) => {
     const diff = e.touches[0].clientX - touchStartX.current;
-    if (diff > 0) setSwipeOffset(Math.min(diff, 80));
+    if (diff > 0 && !isSelectionMode) setSwipeOffset(Math.min(diff, 80));
+    checkMoveDelta(e.touches[0].clientX, e.touches[0].clientY);
   };
   const handleTouchEnd = () => {
+    cancelLongPress();
+    if (isSelectionMode) {
+      if (onToggleSelect) onToggleSelect();
+      return;
+    }
     if (swipeOffset > 50 && onReply) onReply(message);
     setSwipeOffset(0);
     const now = Date.now();
@@ -310,14 +367,61 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
 
   return (
     <div
-      className={cn("flex gap-3 relative group transition-all duration-200",
+      className={cn("flex gap-3 relative group transition-all duration-250",
+        isSelectionMode ? "select-none cursor-pointer" : "select-text",
         isUser ? "justify-end" : "justify-start",
         isCovered && "blur-[6px] select-none pointer-events-none opacity-60"
       )}
       style={{ transform: `translateX(${swipeOffset}px)`, transition: swipeOffset === 0 ? "transform 0.2s ease-out" : "none" }}
-      onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}
-      onMouseEnter={() => setShowReplyHint(true)} onMouseLeave={() => setShowReplyHint(false)}
+      onTouchStart={handleTouchStart} 
+      onTouchMove={handleTouchMove} 
+      onTouchEnd={handleTouchEnd}
+      onMouseDown={(e) => {
+        if (!isSelectionMode) startLongPress(e.clientX, e.clientY);
+      }}
+      onMouseMove={(e) => {
+        checkMoveDelta(e.clientX, e.clientY);
+      }}
+      onMouseUp={cancelLongPress}
+      onClick={(e) => {
+        // If the user selected text natively, do not trigger selection mode toggle
+        const selection = typeof window !== "undefined" ? window.getSelection()?.toString() : "";
+        if (selection && selection.length > 0) {
+          return;
+        }
+        if (isSelectionMode) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (onToggleSelect) onToggleSelect();
+        }
+      }}
+      onMouseEnter={() => {
+        if (!isSelectionMode) setShowReplyHint(true);
+      }} 
+      onMouseLeave={() => {
+        cancelLongPress();
+        setShowReplyHint(false);
+      }}
     >
+      {/* Visual indicator of multi-selection on the side */}
+      {isSelectionMode && (
+        <div className={cn(
+          "flex items-center justify-center transition-all duration-200 shrink-0",
+          isUser ? "order-last ml-2" : "order-first mr-2"
+        )}>
+          <div className={cn(
+            "size-5.5 rounded-full border-2 flex items-center justify-center transition-all duration-200",
+            isSelected 
+              ? "bg-primary border-primary text-primary-foreground scale-110 shadow-sm"
+              : "border-muted-foreground/30 bg-background/50 hover:border-primary/50"
+          )}>
+            {isSelected && (
+              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="size-3.5"><path d="M20 6 9 17l-5-5"/></svg>
+            )}
+          </div>
+        </div>
+      )}
+
       {swipeOffset > 10 && (
         <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-full pl-2 opacity-60">
           <Reply className="size-5 text-muted-foreground" />
@@ -341,8 +445,12 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
           message.isSticker || isSingleEmo || (isDoubleEmo && !mixFailed)
             ? "bg-transparent p-0 shadow-none border-0" 
             : isUser 
-              ? "bg-chat-sent-bg text-chat-sent-fg rounded-tr-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)]" 
-              : "bg-chat-received-bg text-chat-received-fg rounded-tl-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] dark:shadow-[0_1.5px_2px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)]"
+              ? isSelected
+                ? "bg-primary/20 text-foreground ring-2 ring-primary/80 scale-[1.02] shadow-lg"
+                : "bg-chat-sent-bg text-chat-sent-fg rounded-tr-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)]" 
+              : isSelected
+                ? "bg-primary/20 text-foreground ring-2 ring-primary/80 scale-[1.02] shadow-lg rounded-tl-none"
+                : "bg-chat-received-bg text-chat-received-fg rounded-tl-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] dark:shadow-[0_1.5px_2px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)]"
         )}>
           {/* Sticker display */}
           {message.isSticker && message.imageUrl && (
@@ -525,6 +633,25 @@ export function ChatMessage({ message, isCovered = false, onReply, onScrollToMes
         <div className={cn("flex items-center gap-1 self-center opacity-0 group-hover:opacity-100 transition-opacity",
           isUser ? "order-first" : ""
         )}>
+          {!message.isSticker && !message.audioUrl && message.content && !message.imageUrl && onLongPress && (
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onLongPress();
+              }}
+              onMouseDown={(e) => e.preventDefault()}
+              onTouchStart={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onLongPress();
+              }}
+              className="p-1.5 rounded-full hover:bg-accent transition-colors"
+              title="Select Message"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="size-4 text-muted-foreground"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            </button>
+          )}
           {onReply && (
             <button
               onClick={() => onReply(message)}

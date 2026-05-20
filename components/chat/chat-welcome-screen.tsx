@@ -43,14 +43,6 @@ export function ChatWelcomeScreen({
 }: ChatWelcomeScreenProps) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-4 md:px-8 relative">
-      <div className="hidden md:flex absolute top-4 right-4 gap-2 z-20">
-        <Button variant="ghost" size="icon-sm" asChild>
-          <a href="https://github.com" target="_blank" rel="noreferrer">
-            <Github className="size-4" />
-          </a>
-        </Button>
-        <ThemeToggle />
-      </div>
       <div className="w-full max-w-[640px] space-y-9 -mt-12">
         <div className="flex justify-center">
           <div className="flex items-center justify-center size-8 rounded-full">
