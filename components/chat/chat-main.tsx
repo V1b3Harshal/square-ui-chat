@@ -134,6 +134,9 @@ export function ChatMain({
                 }
               } else if (ev.type === "timer") {
                 setTimerEndsAt(ev.endsAt);
+              } else if (ev.type === "sound" && ev.url) {
+                const audio = new Audio(ev.url);
+                audio.play().catch(e => console.warn("[sound] Failed to play audio:", e));
               } else if (ev.sender === "admin" && !ids.has(ev.id)) {
                 ids.add(ev.id);
                 next.push({

@@ -4,6 +4,74 @@ export const runtime = "edge";
 
 const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
 
+const FUNNY_MEMES: Record<string, string> = {
+  "Rahul Gandhi": "/meme/funny meme/Rahul-Ghandi-Khatam.mp3",
+  "Joking": "/meme/funny meme/Voicy_ I am joking.mp3",
+  "Uthale Re Deva": "/meme/funny meme/Voicy_ Uthale re deva uthale re baba.mp3",
+  "Kehna Kya": "/meme/funny meme/Voicy_Are kehna kya chahte ho.mp3",
+  "Hey Ma Mataji": "/meme/funny meme/Voicy_Hey Ma Mataji.mp3",
+  "Mamma Mia": "/meme/funny meme/Voicy_Mamma mia.mp3",
+  "Moye Moye": "/meme/funny meme/Voicy_Moye More.mp3",
+  "Paisa Paisa": "/meme/funny meme/Voicy_Paisa hi paisa.mp3",
+  "Abe Sale": "/meme/funny meme/Voicy_Vasooli -Abe sale.mp3",
+  "Emotional Damage": "/meme/funny meme/emotional-damage-meme.mp3",
+  "Faaah": "/meme/funny meme/faaah.mp3",
+  "Fah Long": "/meme/funny meme/fahhhhhhhhhhhhhh.mp3",
+  "Family Dekhte": "/meme/funny meme/family-dekhte-hain-nahi-to.mp3",
+  "Jo Gareeb": "/meme/funny meme/jo-gareeb-hove-naa.mp3",
+  "Modi Bhojyam": "/meme/funny meme/modi-ji-bhojyam.mp3",
+  "Very Handsome": "/meme/funny meme/wow-kya-ladka-hai-very-handsome-boy.mp3",
+  "Yamate Kudesai": "/meme/funny meme/yamate-kudesai.mp3",
+};
+
+const REACTION_MEMES: Record<string, string> = {
+  "Aaye": "/meme/reaction meme/Aaye.mp3",
+  "Chalo": "/meme/reaction meme/Chalo.mp3",
+  "Cheering": "/meme/reaction meme/Crowd-cheering-and-clapping.mp3",
+  "Hhh": "/meme/reaction meme/Hhh.mp3",
+  "Rubber Duck": "/meme/reaction meme/Rubber-Duck-Sound.mp3",
+  "Duck Quack": "/meme/reaction meme/Rubber-Duckie-Quack.mp3",
+  "Technologiya": "/meme/reaction meme/Technologiya.mp3",
+  "Audience Awww": "/meme/reaction meme/audience-awwww.mp3",
+  "Ba Dum Tss": "/meme/reaction meme/ba-dun-tss.mp3",
+  "Bruh": "/meme/reaction meme/bruh.mp3",
+  "Cartoon Dizzy": "/meme/reaction meme/cartoon-dizzy.mp3",
+  "Censored Beep": "/meme/reaction meme/censored-beep.mp3",
+  "Clock Ticking": "/meme/reaction meme/clock-ticking.mp3",
+  "Crickets": "/meme/reaction meme/crickets-chirping.mp3",
+  "Booing": "/meme/reaction meme/crowd-booing.mp3",
+  "Spongebob Sad": "/meme/reaction meme/disappointed-spongebob.mp3",
+  "Dramatic Boom": "/meme/reaction meme/dramatic-boom.mp3",
+  "Fail": "/meme/reaction meme/fail.mp3",
+  "Fart": "/meme/reaction meme/fart.mp3",
+  "FBI Open Up": "/meme/reaction meme/fbi-open-up.mp3",
+  "Heavenly Music": "/meme/reaction meme/heavenly-music.mp3",
+  "Hehe Boy": "/meme/reaction meme/hehe-boy.mp3",
+  "Kids Cheering": "/meme/reaction meme/kids_cheering.mp3",
+  "Kissing": "/meme/reaction meme/kissing.mp3",
+  "Mystery": "/meme/reaction meme/mystery.mp3",
+  "Nioce": "/meme/reaction meme/nioce.mp3",
+  "Oh My God": "/meme/reaction meme/oooh-my-god.mp3",
+  "Record Scratch": "/meme/reaction meme/record-scratch-wut.mp3",
+  "Wah Wah": "/meme/reaction meme/wah-wah.mp3",
+  "Windows XP": "/meme/reaction meme/windows-xp-shutdown.mp3",
+  "Wow Anime": "/meme/reaction meme/wow-anime.mp3",
+  "Yeehaww": "/meme/reaction meme/yeehaww.mp3",
+};
+
+function findSoundUrl(query: string): { name: string; url: string } | null {
+  const q = query.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!q) return null;
+  const allSounds = { ...FUNNY_MEMES, ...REACTION_MEMES };
+  for (const [name, url] of Object.entries(allSounds)) {
+    const cleanName = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (cleanName === q || cleanName.includes(q) || q.includes(cleanName)) {
+      return { name, url };
+    }
+  }
+  return null;
+}
+
 export async function POST(req: Request) {
   try {
     const url = new URL(req.url);
@@ -25,7 +93,7 @@ export async function POST(req: Request) {
       const chatId = message?.chat?.id;
       const msgId = message?.message_id;
 
-      await answerCb(botToken, queryId);
+      let answered = false;
 
       const active = await redis.get("ghost:active");
       const sessionId = parseRedisJson(active)?.sessionId;
@@ -84,6 +152,9 @@ export async function POST(req: Request) {
           `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n` +
           `• \`/status <time> <msg>\` - Set busy status (e.g. \`/status 5hr sleeping\` or \`/status off\`)\n` +
           `• \`/statuskill\` - Clear busy status instantly\n\n` +
+          `🎵 *Meme Soundboard*:\n` +
+          `• \`/sounds\` or \`/sound\` - Browse interactive soundboard\n` +
+          `• \`/sound <name>\` - Play a sound instantly (e.g. \`/sound fart\` or \`/sound bruh\`)\n\n` +
           `🗑 *Messages & Clears*:\n` +
           `• \`/del\` (Reply to message) - Delete from web UI\n` +
           `• \`/clrall\` - Clear web chat instantly\n` +
@@ -99,6 +170,65 @@ export async function POST(req: Request) {
           `• \`/command\` or \`/favss\` - Send all favorites to chat\n` +
           `• \`/clrallfav\` - Clear all favorites`;
         await sendMsg(botToken, chatId, helpText, true);
+      } else if (data === "snd_cat_main") {
+        await editMsg(botToken, chatId, msgId, "🔊 *Meme Soundboard*\nChoose a category to play a sound instantly in the user's browser:", [
+          [
+            { text: "😂 Funny Memes", callback_data: "snd_cat_funny" },
+            { text: "🎭 Reaction Sounds", callback_data: "snd_cat_reaction" }
+          ],
+          [
+            { text: "❌ Close Menu", callback_data: "cmd_dismiss" }
+          ]
+        ]);
+      } else if (data === "snd_cat_funny") {
+        const buttons = [];
+        const entries = Object.keys(FUNNY_MEMES);
+        for (let i = 0; i < entries.length; i += 2) {
+          const row = [];
+          row.push({ text: entries[i], callback_data: `snd_play_${entries[i].replace(/\s+/g, "_").toLowerCase()}` });
+          if (i + 1 < entries.length) {
+            row.push({ text: entries[i + 1], callback_data: `snd_play_${entries[i + 1].replace(/\s+/g, "_").toLowerCase()}` });
+          }
+          buttons.push(row);
+        }
+        buttons.push([{ text: "⬅️ Back to Categories", callback_data: "snd_cat_main" }]);
+        await editMsg(botToken, chatId, msgId, "😂 *Funny Meme Sounds*:\nClick any button to play instantly!", buttons);
+      } else if (data === "snd_cat_reaction") {
+        const buttons = [];
+        const entries = Object.keys(REACTION_MEMES);
+        for (let i = 0; i < entries.length; i += 2) {
+          const row = [];
+          row.push({ text: entries[i], callback_data: `snd_play_${entries[i].replace(/\s+/g, "_").toLowerCase()}` });
+          if (i + 1 < entries.length) {
+            row.push({ text: entries[i + 1], callback_data: `snd_play_${entries[i + 1].replace(/\s+/g, "_").toLowerCase()}` });
+          }
+          buttons.push(row);
+        }
+        buttons.push([{ text: "⬅️ Back to Categories", callback_data: "snd_cat_main" }]);
+        await editMsg(botToken, chatId, msgId, "🎭 *Reaction Sounds*:\nClick any button to play instantly!", buttons);
+      } else if (data?.startsWith("snd_play_")) {
+        const key = data.replace("snd_play_", "");
+        if (sessionId) {
+          const allSounds = { ...FUNNY_MEMES, ...REACTION_MEMES };
+          let foundName = "";
+          let foundUrl = "";
+          for (const [name, url] of Object.entries(allSounds)) {
+            if (name.replace(/\s+/g, "_").toLowerCase() === key.toLowerCase()) {
+              foundName = name;
+              foundUrl = url;
+              break;
+            }
+          }
+          if (foundUrl) {
+            await pushReply(sessionId, { type: "sound", name: foundName, url: foundUrl });
+            await answerCb(botToken, queryId, `🔊 Played: ${foundName}`);
+            answered = true;
+          }
+        }
+      }
+
+      if (!answered) {
+        await answerCb(botToken, queryId);
       }
 
       return new Response("OK");
@@ -180,6 +310,7 @@ export async function POST(req: Request) {
             { text: "⏱ off", callback_data: "cmd_timer_off" },
           ],
           [
+            { text: "🔊 Soundboard", callback_data: "snd_cat_main" },
             { text: "❓ Help Guide", callback_data: "cmd_help" },
             { text: "🦵 End Session", callback_data: "cmd_kick" }
           ],
@@ -196,6 +327,9 @@ export async function POST(req: Request) {
         `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n` +
         `• \`/status <time> <msg>\` - Set busy status (e.g. \`/status 5hr sleeping\` or \`/status off\`)\n` +
         `• \`/statuskill\` - Clear busy status instantly\n\n` +
+        `🎵 *Meme Soundboard*:\n` +
+        `• \`/sounds\` or \`/sound\` - Browse interactive soundboard\n` +
+        `• \`/sound <name>\` - Play a sound instantly (e.g. \`/sound fart\` or \`/sound bruh\`)\n\n` +
         `🗑 *Messages & Clears*:\n` +
         `• \`/del\` (Reply to message) - Delete from web UI\n` +
         `• \`/clrall\` - Clear web chat instantly\n` +
@@ -261,6 +395,38 @@ export async function POST(req: Request) {
       }
       await pushReply(sessionId, { type: "clear_all" });
       await sendMsg(botToken, chatId, "🧹 Whole chat history cleared instantly!");
+      return new Response("OK");
+    }
+
+    if (command === "/sound" || command === "/sounds") {
+      const active = await redis.get("ghost:active");
+      const sessionId = parseRedisJson(active)?.sessionId;
+      if (!sessionId) {
+        await sendMsg(botToken, chatId, "⚪ No active session to play sounds.");
+        return new Response("OK");
+      }
+
+      const query = commandArg.trim();
+      if (!query) {
+        await sendWithButtons(botToken, chatId, "🔊 *Meme Soundboard*\nChoose a category to play a sound instantly in the user's browser:", [
+          [
+            { text: "😂 Funny Memes", callback_data: "snd_cat_funny" },
+            { text: "🎭 Reaction Sounds", callback_data: "snd_cat_reaction" }
+          ],
+          [
+            { text: "❌ Close Menu", callback_data: "cmd_dismiss" }
+          ]
+        ]);
+        return new Response("OK");
+      }
+
+      const found = findSoundUrl(query);
+      if (found) {
+        await pushReply(sessionId, { type: "sound", name: found.name, url: found.url });
+        await sendMsg(botToken, chatId, `🔊 Played: *${found.name}*`, true);
+      } else {
+        await sendMsg(botToken, chatId, `❌ Sound for "*${query}*" not found. Send \`/sounds\` without args to browse.`, true);
+      }
       return new Response("OK");
     }
 
@@ -617,11 +783,11 @@ async function pushReply(sessionId: string, data: object) {
   console.log(`[webhook] Pushed reply to ghost:replies:${sessionId}`);
 }
 
-async function answerCb(token: string, queryId: string) {
+async function answerCb(token: string, queryId: string, text?: string) {
   return fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ callback_query_id: queryId }),
+    body: JSON.stringify({ callback_query_id: queryId, ...(text ? { text } : {}) }),
   });
 }
 
@@ -648,11 +814,17 @@ async function sendWithButtons(token: string, chatId: number | string, text: str
   });
 }
 
-async function editMsg(token: string, chatId: number | string, msgId: number, text: string) {
+async function editMsg(token: string, chatId: number | string, msgId: number, text: string, buttons?: any[][]) {
   return fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, message_id: msgId, text }),
+    body: JSON.stringify({
+      chat_id: chatId,
+      message_id: msgId,
+      text,
+      parse_mode: "Markdown",
+      ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
+    }),
   });
 }
 
