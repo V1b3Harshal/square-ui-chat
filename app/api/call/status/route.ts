@@ -110,17 +110,21 @@ export async function POST(req: Request) {
 
     if (action === "hangup") {
       const callStr = await redis.get(callKey);
+
+      // Idempotent: if no call key exists, the call was already ended
+      if (!callStr) {
+        return Response.json({ success: true, alreadyEnded: true });
+      }
+
       await redis.del(callKey);
 
       let durationText = "";
-      if (callStr) {
-        const callObj = typeof callStr === "string" ? JSON.parse(callStr) : callStr;
-        if (callObj.answeredAt) {
-          const duration = Math.floor((Date.now() - callObj.answeredAt) / 1000);
-          const mins = Math.floor(duration / 60);
-          const secs = duration % 60;
-          durationText = `\nDuration: ${mins}m ${secs}s`;
-        }
+      const callObj = typeof callStr === "string" ? JSON.parse(callStr) : callStr;
+      if (callObj.answeredAt) {
+        const duration = Math.floor((Date.now() - callObj.answeredAt) / 1000);
+        const mins = Math.floor(duration / 60);
+        const secs = duration % 60;
+        durationText = `\nDuration: ${mins}m ${secs}s`;
       }
 
       // Notify Telegram

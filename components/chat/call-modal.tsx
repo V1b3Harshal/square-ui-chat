@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Phone, PhoneOff, Video, Shield, Loader2 } from "lucide-react";
 import { AudioSynth } from "@/lib/audio-synth";
 import { CallConference } from "./call-conference";
@@ -21,14 +21,24 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
   const [loadingToken, setLoadingToken] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Guards to prevent duplicate operations
+  const tokenFetchedForRoomRef = useRef<string>("");
+  const hangupSentRef = useRef(false);
+
+  // Extract stable primitive values to avoid re-firing effects on every poll
+  const callStatus = callInfo?.status;
+  const callRoomName = callInfo?.roomName;
+  const callType = callInfo?.type;
+  const callInitiatedBy = callInfo?.initiatedBy;
+
   // Play ringing tones when call is in ringing state
   useEffect(() => {
-    if (!callInfo) {
+    if (!callStatus) {
       AudioSynth.stopRinging();
       return;
     }
 
-    if (callInfo.status === "ringing") {
+    if (callStatus === "ringing") {
       AudioSynth.startRinging();
     } else {
       AudioSynth.stopRinging();
@@ -37,15 +47,26 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
     return () => {
       AudioSynth.stopRinging();
     };
-  }, [callInfo]);
+  }, [callStatus]);
+
+  // Reset hangup guard when a new call starts
+  useEffect(() => {
+    if (callStatus === "ringing" || callStatus === "active") {
+      hangupSentRef.current = false;
+    }
+  }, [callStatus, callRoomName]);
 
   useEffect(() => {
-    if (!callInfo || callInfo.status !== "active") {
-      setToken("");
+    if (!callStatus || callStatus !== "active" || !callRoomName) {
+      // Only clear token if there's no active call at all
+      if (!callStatus) setToken("");
       return;
     }
 
-    const roomName = callInfo.roomName;
+    // Guard: don't re-fetch token if we already have one for this room
+    if (tokenFetchedForRoomRef.current === callRoomName && token) {
+      return;
+    }
 
     async function fetchCallToken() {
       try {
@@ -53,13 +74,14 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
         setError(null);
         
         // Fetch LiveKit Access Token as User
-        const res = await fetch(`/api/call/token?room=${roomName}&username=User&sessionId=${sessionId}`);
+        const res = await fetch(`/api/call/token?room=${callRoomName}&username=User&sessionId=${sessionId}`);
         if (!res.ok) {
           const data = await res.json();
           throw new Error(data.error || "Failed to retrieve access token");
         }
         
         const data = await res.json();
+        tokenFetchedForRoomRef.current = callRoomName!;
         setToken(data.token);
       } catch (err: any) {
         console.error("Call token retrieval failed:", err);
@@ -70,14 +92,9 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
     }
 
     fetchCallToken();
-  }, [callInfo]);
+  }, [callStatus, callRoomName, sessionId]);
 
   if (!callInfo) return null;
-
-  const isRinging = callInfo.status === "ringing";
-  const isInbound = callInfo.initiatedBy === "admin";
-  const isOutbound = callInfo.initiatedBy === "user";
-  const isActive = callInfo.status === "active";
 
   // Actions
   const handleAnswer = async () => {
@@ -118,6 +135,14 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
   };
 
   const handleHangup = async () => {
+    // Guard: prevent duplicate hangup calls
+    if (hangupSentRef.current) {
+      onClose();
+      return;
+    }
+    hangupSentRef.current = true;
+    tokenFetchedForRoomRef.current = "";
+
     AudioSynth.stopRinging();
     AudioSynth.playCallEnd();
     try {
@@ -140,7 +165,7 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
       <div className="w-full max-w-xl bg-slate-900 border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col relative aspect-video min-h-[360px]">
         
         {/* RENDER INCOMING CALL STATE (INBOUND RINGING) */}
-        {isRinging && isInbound && (
+        {callStatus === "ringing" && callInitiatedBy === "admin" && (
           <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 via-slate-900 to-emerald-950/20">
             {/* Pulsating animation wrapper */}
             <div className="relative mb-6">
@@ -179,7 +204,7 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
         )}
 
         {/* RENDER OUTGOING CALL STATE (OUTBOUND RINGING) */}
-        {isRinging && isOutbound && (
+        {callStatus === "ringing" && callInitiatedBy === "user" && (
           <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950">
             <div className="relative mb-6">
               <span className="absolute inset-0 rounded-full bg-emerald-500/10 animate-ping" />
@@ -202,7 +227,7 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
         )}
 
         {/* RENDER RUNNING WEBRTC CONFERENCE */}
-        {isActive && (
+        {callStatus === "active" && (
           <div className="flex-1 min-h-[340px]">
             {loadingToken ? (
               <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-white">

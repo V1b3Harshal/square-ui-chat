@@ -82,6 +82,7 @@ export function CallConference({
   // UI state
   const [callDuration, setCallDuration] = useState(0);
   const durationIntervalRef = useRef<any>(null);
+  const disconnectInitiatedRef = useRef(false);
 
   // Fetch devices on mount
   useEffect(() => {
@@ -231,7 +232,11 @@ export function CallConference({
     });
 
     r.on(RoomEvent.Disconnected, () => {
-      onDisconnect();
+      // Only fire onDisconnect if the disconnect was user-initiated (hangup button)
+      // not from cleanup/re-render
+      if (disconnectInitiatedRef.current) {
+        onDisconnect();
+      }
     });
 
     async function connectRoom() {
@@ -275,6 +280,7 @@ export function CallConference({
     return () => {
       AudioSynth.stopRinging();
       if (durationIntervalRef.current) clearInterval(durationIntervalRef.current);
+      // Cleanup disconnect — don't trigger hangup API
       r.disconnect();
     };
   }, [token, roomName]);
@@ -315,6 +321,8 @@ export function CallConference({
   };
 
   const handleDisconnect = async () => {
+    // Mark as user-initiated so the Disconnected event handler fires onDisconnect
+    disconnectInitiatedRef.current = true;
     AudioSynth.playCallEnd();
     if (room) {
       await room.disconnect();

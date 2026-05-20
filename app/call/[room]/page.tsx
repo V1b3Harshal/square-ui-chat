@@ -2,7 +2,7 @@
 
 export const runtime = "edge";
 
-import { useEffect, useState, use } from "react";
+import { useEffect, useState, use, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { CallConference } from "@/components/chat/call-conference";
 import { Loader2, ShieldAlert } from "lucide-react";
@@ -25,6 +25,7 @@ export default function CallRoomPage({ params }: PageProps) {
   const [token, setToken] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const hangupSentRef = useRef(false);
 
   useEffect(() => {
     if (!roomName || !sessionId) {
@@ -59,6 +60,10 @@ export default function CallRoomPage({ params }: PageProps) {
   }, [roomName, sessionId, role]);
 
   const handleDisconnect = async () => {
+    // Guard: prevent duplicate hangup calls
+    if (hangupSentRef.current) return;
+    hangupSentRef.current = true;
+
     try {
       // Call hangup status endpoint to end the call in Redis and update Telegram
       if (sessionId) {
