@@ -59,21 +59,43 @@ export async function POST(req: Request) {
 
       } else if (data === "cmd_dismiss") {
         await delMsg(botToken, chatId, msgId);
+      } else if (data?.startsWith("cmd_delpack_")) {
+        const packName = data.replace("cmd_delpack_", "");
+        const packsJson = await redis.get<string>("ghost:sticker_packs");
+        let packs: string[] = [];
+        if (packsJson) {
+          try {
+            packs = typeof packsJson === "string" ? JSON.parse(packsJson) : packsJson;
+          } catch {}
+        }
+        if (packs.includes(packName)) {
+          packs = packs.filter(p => p !== packName);
+          await redis.set("ghost:sticker_packs", JSON.stringify(packs));
+          await redis.del(`ghost:stickerset_v2:${packName}`);
+          await editMsg(botToken, chatId, msgId, `❌ Sticker pack "${packName}" deleted.`);
+        } else {
+          await editMsg(botToken, chatId, msgId, `❌ Sticker pack "${packName}" was already deleted.`);
+        }
       } else if (data === "cmd_help") {
         const helpText = `ℹ️ *GhostChat Admin Commands*:\n\n` +
           `⏱ *Session & Timers*:\n` +
           `• \`/start\` or \`/menu\` - Show session controls\n` +
           `• \`/kick\` or \`/end\` - End the session\n` +
           `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n\n` +
-          `🗑 *Messages*:\n` +
-          `• \`/del\` (Reply to message) - Delete from web UI\n\n` +
-          `📦 *Stickers*:\n` +
+          `🗑 *Messages & Clears*:\n` +
+          `• \`/del\` (Reply to message) - Delete from web UI\n` +
+          `• \`/clrall\` - Clear web chat instantly\n` +
+          `• \`/clr\` (Reply to message) - Clear chat up to that point\n\n` +
+          `📦 *Stickers & Favorites*:\n` +
           `• Paste any \`t.me/addstickers/...\` link to register a pack!\n` +
           `• \`/addss <pack_name>\` - Register pack manually\n` +
           `• \`/addss\` (Reply to sticker) - Add to Favorites\n` +
           `• \`/delss <pack_name>\` - Unregister pack\n` +
           `• \`/delss\` (Reply to sticker) - Remove from Favorites\n` +
-          `• \`/packs\` or \`/listss\` - List registered packs`;
+          `• \`/packs\` or \`/listss\` - List registered pack names\n` +
+          `• \`/sspack\` - List packs with inline delete buttons\n` +
+          `• \`/command\` or \`/favss\` - Send all favorites to chat\n` +
+          `• \`/clrallfav\` - Clear all favorites`;
         await sendMsg(botToken, chatId, helpText, true);
       }
 
@@ -170,15 +192,20 @@ export async function POST(req: Request) {
         `• \`/start\` or \`/menu\` - Show session controls\n` +
         `• \`/kick\` or \`/end\` - End the session\n` +
         `• \`/timer <mins>\` - Set timer (e.g. \`/timer 15\` or \`/timer off\`)\n\n` +
-        `🗑 *Messages*:\n` +
-        `• \`/del\` (Reply to message) - Delete from web UI\n\n` +
-        `📦 *Stickers*:\n` +
+        `🗑 *Messages & Clears*:\n` +
+        `• \`/del\` (Reply to message) - Delete from web UI\n` +
+        `• \`/clrall\` - Clear web chat instantly\n` +
+        `• \`/clr\` (Reply to message) - Clear chat up to that point\n\n` +
+        `📦 *Stickers & Favorites*:\n` +
         `• Paste any \`t.me/addstickers/...\` link to register a pack!\n` +
         `• \`/addss <pack_name>\` - Register pack manually\n` +
         `• \`/addss\` (Reply to sticker) - Add to Favorites\n` +
         `• \`/delss <pack_name>\` - Unregister pack\n` +
         `• \`/delss\` (Reply to sticker) - Remove from Favorites\n` +
-        `• \`/packs\` or \`/listss\` - List registered packs`;
+        `• \`/packs\` or \`/listss\` - List registered pack names\n` +
+        `• \`/sspack\` - List packs with inline delete buttons\n` +
+        `• \`/command\` or \`/favss\` - Send all favorites to chat\n` +
+        `• \`/clrallfav\` - Clear all favorites`;
       await sendMsg(botToken, chatId, helpText, true);
       return new Response("OK");
     }
@@ -217,6 +244,99 @@ export async function POST(req: Request) {
         const map = typeof mapStr === "string" ? JSON.parse(mapStr) : mapStr;
         await pushReply(sessionId, { type: "delete", targetId: map.webId });
         await sendMsg(botToken, chatId, "🗑 Deleted from UI.");
+      }
+      return new Response("OK");
+    }
+
+    if (command === "/clrall") {
+      const active = await redis.get("ghost:active");
+      const sessionId = parseRedisJson(active)?.sessionId;
+      if (!sessionId) {
+        await sendMsg(botToken, chatId, "⚪ No active session to clear.");
+        return new Response("OK");
+      }
+      await pushReply(sessionId, { type: "clear_all" });
+      await sendMsg(botToken, chatId, "🧹 Whole chat history cleared instantly!");
+      return new Response("OK");
+    }
+
+    if (command === "/clr") {
+      const active = await redis.get("ghost:active");
+      const sessionId = parseRedisJson(active)?.sessionId;
+      if (!sessionId) {
+        await sendMsg(botToken, chatId, "⚪ No active session to clear.");
+        return new Response("OK");
+      }
+      if (!update.message.reply_to_message) {
+        await sendMsg(botToken, chatId, "❌ Reply to an old message with `/clr` to clear chat history up to that point.", true);
+        return new Response("OK");
+      }
+      const replyMsgId = update.message.reply_to_message.message_id;
+      const mapStr = await redis.get(`ghost:tgmap:${sessionId}:${replyMsgId}`);
+      if (mapStr) {
+        const map = typeof mapStr === "string" ? JSON.parse(mapStr) : mapStr;
+        await pushReply(sessionId, { type: "clear_till", targetId: map.webId });
+        await sendMsg(botToken, chatId, "🧹 Chat history cleared up to the selected message.");
+      } else {
+        await sendMsg(botToken, chatId, "❌ Could not find chat history mapping for the replied message.");
+      }
+      return new Response("OK");
+    }
+
+    if (command === "/command" || command === "/favss" || command === "/fav") {
+      let favs: any[] = [];
+      const favsJson = await redis.get("ghost:favorite_stickers");
+      if (favsJson) {
+        try {
+          favs = typeof favsJson === "string" ? JSON.parse(favsJson) : favsJson;
+        } catch {}
+      }
+      if (favs.length === 0) {
+        await sendMsg(botToken, chatId, "⭐ No favorite stickers registered yet.");
+      } else {
+        await sendMsg(botToken, chatId, `⭐ Sending all *${favs.length}* favorite stickers:`, true);
+        for (const fav of favs) {
+          const isVideo = fav.is_video || false;
+          const endpoint = isVideo ? "sendPhoto" : "sendSticker";
+          const payloadKey = isVideo ? "photo" : "sticker";
+          await fetch(`https://api.telegram.org/bot${botToken}/${endpoint}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: chatId,
+              [payloadKey]: fav.file_id,
+            }),
+          });
+        }
+      }
+      return new Response("OK");
+    }
+
+    if (command === "/clrallfav") {
+      await redis.set("ghost:favorite_stickers", JSON.stringify([]));
+      await sendMsg(botToken, chatId, "🗑️ All favorite stickers have been successfully cleared!");
+      return new Response("OK");
+    }
+
+    if (command === "/sspack") {
+      const packsJson = await redis.get<string>("ghost:sticker_packs");
+      let packs: string[] = [];
+      if (packsJson) {
+        try {
+          packs = typeof packsJson === "string" ? JSON.parse(packsJson) : packsJson;
+        } catch {}
+      }
+      if (packs.length === 0) {
+        await sendMsg(botToken, chatId, "📦 No registered sticker packs found in system. Use `/addss <link>` to register one.", true);
+      } else {
+        await sendMsg(botToken, chatId, `📦 Found *${packs.length}* sticker packs in system:`, true);
+        for (const pack of packs) {
+          await sendWithButtons(botToken, chatId, `📦 Pack Name: \`${pack}\``, [
+            [
+              { text: `🗑️ Delete ${pack}`, callback_data: `cmd_delpack_${pack}` }
+            ]
+          ]);
+        }
       }
       return new Response("OK");
     }

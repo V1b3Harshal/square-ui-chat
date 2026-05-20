@@ -121,6 +121,13 @@ export function ChatMain({
                 });
               } else if (ev.type === "delete") {
                 next = next.filter(msg => msg.id !== ev.targetId);
+              } else if (ev.type === "clear_all") {
+                next = [];
+              } else if (ev.type === "clear_till") {
+                const targetIdx = next.findIndex(msg => msg.id === ev.targetId);
+                if (targetIdx !== -1) {
+                  next = next.slice(targetIdx + 1);
+                }
               } else if (ev.type === "timer") {
                 setTimerEndsAt(ev.endsAt);
               } else if (ev.sender === "admin" && !ids.has(ev.id)) {
