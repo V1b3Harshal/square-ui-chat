@@ -118,6 +118,7 @@ interface ChatConversationViewProps {
   onMenuClick?: () => void;
   statusInfo?: { text: string; endsAt: number } | null;
   statusMsgCount?: number;
+  playingMemeSound?: string | null;
 }
 
 export function ChatConversationView({
@@ -138,6 +139,7 @@ export function ChatConversationView({
   onMenuClick,
   statusInfo,
   statusMsgCount = 0,
+  playingMemeSound,
 }: ChatConversationViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);  // gallery only (desktop)
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -625,6 +627,24 @@ export function ChatConversationView({
             backgroundSize: "840px",
           }}
         />
+        {/* Floating animated meme sound Equalizer overlay */}
+        {playingMemeSound && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 px-4 py-2 rounded-full bg-zinc-900/95 dark:bg-zinc-800/95 text-white border border-zinc-700/80 shadow-[0_8px_30px_rgb(0,0,0,0.3)] backdrop-blur-md animate-in slide-in-from-top-3 duration-300 leading-none">
+            <div className="flex items-center gap-0.5 h-3 shrink-0">
+              <div className="w-0.5 bg-emerald-400 rounded-full h-2 animate-[equalizer_0.8s_ease-in-out_infinite_alternate]" />
+              <div className="w-0.5 bg-emerald-400 rounded-full h-3 animate-[equalizer_0.6s_ease-in-out_infinite_alternate_0.15s]" />
+              <div className="w-0.5 bg-emerald-400 rounded-full h-1.5 animate-[equalizer_0.7s_ease-in-out_infinite_alternate_0.3s]" />
+            </div>
+            <span className="text-[10px] font-extrabold text-zinc-400 tracking-wider uppercase select-none">Meme:</span>
+            <span className="text-xs font-bold text-emerald-400 select-none animate-pulse">{playingMemeSound}</span>
+            <style>{`
+              @keyframes equalizer {
+                from { transform: scaleY(0.35); }
+                to { transform: scaleY(1.1); }
+              }
+            `}</style>
+          </div>
+        )}
         {/* Absolute Scrollable Container */}
         <div
           ref={scrollRef}

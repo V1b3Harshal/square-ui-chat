@@ -609,29 +609,28 @@ export function ChatMessage({
           {(message.reaction || message.aiReaction) && (
             <div
               className={cn(
-                "absolute bottom-[-10px] z-30 flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shadow-sm backdrop-blur-sm select-none animate-in zoom-in-75 duration-150 leading-none",
+                "absolute bottom-[-10px] z-30 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shadow-sm backdrop-blur-sm select-none animate-in zoom-in-75 duration-150 leading-none",
                 isUser ? "right-3" : "left-3"
               )}
             >
-              {message.reaction === message.aiReaction ? (
-                <div className="flex items-center gap-0.5">
-                  <span className="text-[13px]" title="Both reacted">{message.reaction}</span>
-                  <span className="text-[9px] font-bold text-muted-foreground ml-0.5">2</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1">
-                  {message.reaction && (
-                    <span className="text-[13px]" title="Your reaction">
-                      {message.reaction}
-                    </span>
-                  )}
-                  {message.aiReaction && (
-                    <span className="text-[13px]" title="Admin reaction">
-                      {message.aiReaction}
-                    </span>
-                  )}
-                </div>
-              )}
+              <div className="flex items-center gap-1 leading-none">
+                {/* Admin/AI reaction goes first, rendered larger */}
+                {message.aiReaction && (
+                  <span className="text-[15px] leading-none" title="Admin reaction">
+                    {message.aiReaction}
+                  </span>
+                )}
+                {/* Your reaction goes second, rendered smaller */}
+                {message.reaction && (
+                  <span className="text-[10px] leading-none opacity-85 relative top-[1px]" title="Your reaction">
+                    {message.reaction}
+                  </span>
+                )}
+                {/* Count badge if both reacted with the exact same emoji */}
+                {message.reaction && message.aiReaction && message.reaction === message.aiReaction && (
+                  <span className="text-[8px] font-extrabold text-muted-foreground select-none ml-0.5">2</span>
+                )}
+              </div>
             </div>
           )}
 
