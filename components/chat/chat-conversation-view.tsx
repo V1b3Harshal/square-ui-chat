@@ -227,6 +227,27 @@ export function ChatConversationView({
     }
   }, [onSendSticker, stickerSets.length]);
 
+  // Silently refresh sticker packs in background when picker menu is opened
+  useEffect(() => {
+    if (showStickerMenu && onSendSticker) {
+      fetch("/api/stickers")
+        .then(res => res.json())
+        .then(data => {
+          if (Array.isArray(data)) {
+            const filtered = data.filter(set => 
+              set.name !== "zooit" && 
+              set.name !== "linefriends" && 
+              set.name !== "line_friends" &&
+              !set.name.toLowerCase().includes("zoo") &&
+              !set.name.toLowerCase().includes("line")
+            );
+            setStickerSets(filtered);
+          }
+        })
+        .catch(err => console.error("Failed to refresh stickers in background", err));
+    }
+  }, [showStickerMenu, onSendSticker]);
+
   // ── Multi-selection and Copy feature ──
   const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
   const [isSelectionMode, setIsSelectionMode] = useState(false);

@@ -387,7 +387,7 @@ export async function POST(req: Request) {
       isSticker = true;
       stickerEmoji = sticker.emoji || "";
       const appUrl = new URL(req.url).origin;
-      imageUrl = `${appUrl}/api/sticker-image?fileId=${sticker.file_id}`;
+      imageUrl = `${appUrl}/api/sticker-image?fileId=${sticker.file_id}${sticker.is_video ? "&ext=.webm" : ""}`;
     }
 
     // Document (like Gboard Emoji Kitchen WebP stickers)
