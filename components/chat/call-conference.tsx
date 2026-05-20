@@ -5,6 +5,7 @@ import {
   Room, 
   RoomEvent, 
   VideoPresets, 
+  VideoPreset,
   Track, 
   RemoteTrack, 
   RemoteVideoTrack, 
@@ -59,6 +60,7 @@ export function CallConference({
 }: CallConferenceProps) {
   const [room, setRoom] = useState<Room | null>(null);
   const [connecting, setConnecting] = useState(true);
+  const [devicesLoaded, setDevicesLoaded] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,9 +97,18 @@ export function CallConference({
   // Detect mobile for flip camera button
   const isMobile = typeof window !== "undefined" && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
+  // Swap video feed (true = local is fullscreen, remote is PiP; false = remote is fullscreen, local is PiP)
+  const [isSwapped, setIsSwapped] = useState(false);
+
   // Fetch devices on mount + listen for device changes (headphones/bluetooth plug/unplug)
   useEffect(() => {
     async function loadDevices() {
+      if (typeof window === "undefined" || !navigator?.mediaDevices) {
+        console.warn("navigator.mediaDevices is not supported in this environment");
+        setPermissionDenied(true);
+        setDevicesLoaded(true);
+        return;
+      }
       try {
         await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
       } catch (err) {
@@ -115,14 +126,30 @@ export function CallConference({
         }
       }
       await refreshDeviceList();
+      setDevicesLoaded(true);
     }
 
     async function refreshDeviceList() {
+      if (typeof window === "undefined" || !navigator?.mediaDevices) return;
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
-        setCameras(devices.filter(d => d.kind === "videoinput"));
-        setMicrophones(devices.filter(d => d.kind === "audioinput"));
-        setSpeakers(devices.filter(d => d.kind === "audiooutput"));
+        const cams = devices.filter(d => d.kind === "videoinput");
+        const mics = devices.filter(d => d.kind === "audioinput");
+        const spks = devices.filter(d => d.kind === "audiooutput");
+
+        setCameras(cams);
+        setMicrophones(mics);
+        setSpeakers(spks);
+
+        if (cams.length > 0) {
+          setSelectedCam(prev => prev || cams[0].deviceId);
+        }
+        if (mics.length > 0) {
+          setSelectedMic(prev => prev || mics[0].deviceId);
+        }
+        if (spks.length > 0) {
+          setSelectedSpeaker(prev => prev || spks[0].deviceId);
+        }
       } catch (enumErr) {
         console.warn("Failed to enumerate devices:", enumErr);
       }
@@ -140,7 +167,7 @@ export function CallConference({
 
   // Initialize and connect room
   useEffect(() => {
-    if (!token) return;
+    if (!token || !devicesLoaded) return;
 
     AudioSynth.playJoin();
     const livekitUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL || "wss://square-ui-chat-livekit.example.com";
@@ -159,18 +186,19 @@ export function CallConference({
         echoCancellation: true,
         noiseSuppression: true,
       },
-      // Video capture: 480p is much more resilient on choppy connections than 720p
+      // Video capture: Maximize hardware capabilities (Full HD 1080p, ideal 60fps, up to 120fps if supported)
       videoCaptureDefaults: {
-        resolution: VideoPresets.h360.resolution,
+        resolution: { width: 1920, height: 1080 },
+        frameRate: { ideal: 60, max: 120 },
         facingMode: "user",
       },
       publishDefaults: {
         simulcast: true,
-        videoCodec: "vp8",
-        // Cap video bitrate for stability on poor connections
+        videoCodec: "h264", // H.264 uses hardware acceleration, delivering fluid 60fps and low CPU/battery consumption
         videoSimulcastLayers: [
-          VideoPresets.h180,
-          VideoPresets.h360,
+          new VideoPreset(640, 360, 600000, 30),
+          new VideoPreset(1280, 720, 2500000, 60),
+          new VideoPreset(1920, 1080, 4500000, 60),
         ],
         // Prioritize smooth audio over video during bandwidth drops
         dtx: true,        // Discontinuous transmission — saves bandwidth when not speaking
@@ -189,6 +217,12 @@ export function CallConference({
     });
 
     setRoom(r);
+
+    const updateRemoteParticipants = () => {
+      const ids: string[] = [];
+      r.remoteParticipants.forEach((p) => ids.push(p.identity));
+      setRemoteParticipantIds(ids);
+    };
 
     // Track state updaters
     const updateTracks = () => {
@@ -245,6 +279,7 @@ export function CallConference({
 
       setVideoTracks(v);
       setAudioTracks(a);
+      updateRemoteParticipants();
     };
 
     // Events registration
@@ -256,6 +291,14 @@ export function CallConference({
       updateTracks();
     });
 
+    r.on(RoomEvent.TrackPublished, () => {
+      updateTracks();
+    });
+
+    r.on(RoomEvent.TrackUnpublished, () => {
+      updateTracks();
+    });
+
     r.on(RoomEvent.LocalTrackPublished, () => {
       updateTracks();
     });
@@ -264,16 +307,9 @@ export function CallConference({
       updateTracks();
     });
 
-    const updateRemoteParticipants = () => {
-      const ids: string[] = [];
-      r.remoteParticipants.forEach((p) => ids.push(p.identity));
-      setRemoteParticipantIds(ids);
-    };
-
     r.on(RoomEvent.ParticipantConnected, () => {
       AudioSynth.playJoin();
       updateTracks();
-      updateRemoteParticipants();
       // Clear any auto-end timer since someone joined
       if (autoEndTimeoutRef.current) {
         clearTimeout(autoEndTimeoutRef.current);
@@ -284,7 +320,6 @@ export function CallConference({
     r.on(RoomEvent.ParticipantDisconnected, () => {
       AudioSynth.playLeave();
       updateTracks();
-      updateRemoteParticipants();
       // Auto-end after 5s if no remote participants remain (1-on-1 call ended by other side)
       autoEndTimeoutRef.current = setTimeout(() => {
         if (r.remoteParticipants.size === 0 && !disconnectInitiatedRef.current) {
@@ -309,7 +344,6 @@ export function CallConference({
       console.log("[LiveKit] Reconnected successfully");
       setReconnecting(false);
       updateTracks();
-      updateRemoteParticipants();
     });
 
     r.on(RoomEvent.Disconnected, () => {
@@ -329,7 +363,6 @@ export function CallConference({
 
         // Pick up any participants already in the room (e.g. user joined before admin)
         updateTracks();
-        updateRemoteParticipants();
 
         // Publish local mic & camera (gracefully fallback if permission is denied or no devices exist)
         try {
@@ -372,7 +405,7 @@ export function CallConference({
       if (autoEndTimeoutRef.current) clearTimeout(autoEndTimeoutRef.current);
       r.disconnect();
     };
-  }, [token, roomName]);
+  }, [token, roomName, devicesLoaded]);
 
   // Handle local track triggers
   const handleToggleMic = async () => {
@@ -421,13 +454,28 @@ export function CallConference({
 
   // Flip camera (mobile: front ↔ back)
   const handleFlipCamera = async () => {
-    if (!room || cameras.length < 2) return;
-    const currentIdx = cameras.findIndex(c => c.deviceId === selectedCam);
-    const nextIdx = (currentIdx + 1) % cameras.length;
-    const nextDevice = cameras[nextIdx];
-    if (nextDevice) {
-      setSelectedCam(nextDevice.deviceId);
-      await room.switchActiveDevice("videoinput", nextDevice.deviceId);
+    if (!room) return;
+    try {
+      // 1. Try native WebRTC switchCamera method first
+      if (localVideo?.track) {
+        const localTrack = localVideo.track as any;
+        if (typeof localTrack.switchCamera === "function") {
+          await localTrack.switchCamera();
+          return;
+        }
+      }
+      // 2. Fall back to manual device enumeration swapping
+      if (cameras.length >= 2) {
+        const currentIdx = cameras.findIndex(c => c.deviceId === selectedCam);
+        const nextIdx = (currentIdx + 1) % cameras.length;
+        const nextDevice = cameras[nextIdx];
+        if (nextDevice) {
+          setSelectedCam(nextDevice.deviceId);
+          await room.switchActiveDevice("videoinput", nextDevice.deviceId);
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to switch camera:", err);
     }
   };
 
@@ -488,11 +536,17 @@ export function CallConference({
   }
 
   return (
-    <div className={`relative flex flex-col h-full w-full bg-slate-950 text-white rounded-2xl overflow-hidden shadow-2xl border border-white/10`}>
-      {/* ── Render all audio tracks ── */}
-      {audioTracks.map(tInfo => (
-        <AudioTrackRenderer key={tInfo.sid} track={tInfo.track as RemoteAudioTrack | LocalAudioTrack} />
-      ))}
+    <div className={`relative flex flex-col h-full w-full ${isFullScreen ? "min-h-[480px] md:min-h-[600px]" : ""} bg-slate-950 text-white rounded-2xl overflow-hidden shadow-2xl border border-white/10`}>
+      {/* ── Render remote audio tracks only (excludes local mic playback to prevent feedback/choppiness) ── */}
+      {audioTracks
+        .filter(tInfo => tInfo.participantIdentity !== identity)
+        .map(tInfo => (
+          <AudioTrackRenderer 
+            key={tInfo.sid} 
+            track={tInfo.track as RemoteAudioTrack} 
+            sinkId={selectedSpeaker}
+          />
+        ))}
 
       {/* ── Top Bar Overlay ── */}
       <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between p-4 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
@@ -517,10 +571,10 @@ export function CallConference({
       )}
 
       {/* ── Grid Container for Video Feeds ── */}
-      <div className="flex-1 relative flex items-center justify-center overflow-hidden">
+      <div className="flex-1 relative flex items-center justify-center overflow-hidden bg-slate-950">
         {!hasRemoteParticipants ? (
           // ── WAITING for other participant to join ──
-          <div className="relative w-full h-full flex items-center justify-center bg-slate-900">
+          <div className="relative w-full h-full flex items-center justify-center">
             {camEnabled && localVideo ? (
               <VideoTrackRenderer track={localVideo.track as LocalVideoTrack} />
             ) : (
@@ -541,134 +595,199 @@ export function CallConference({
         ) : (
           // ── BOTH PARTICIPANTS CONNECTED ──
           <div className="relative w-full h-full">
-            {/* Remote participant fills the whole area */}
-            {remoteParticipantIds.map(remoteId => {
+            {/* Fullscreen Video Feed */}
+            {(() => {
+              // Determine what goes fullscreen vs what goes in PiP
+              const mainIsLocal = isSwapped;
+              const remoteId = remoteParticipantIds[0] || "Participant";
               const rVideo = remoteVideos.find(t => t.participantIdentity === remoteId);
-              const isSpeaking = activeSpeakers.includes(remoteId);
-              return (
-                <div key={remoteId} className="absolute inset-0 bg-slate-900 flex items-center justify-center">
-                  {rVideo ? (
-                    <VideoTrackRenderer track={rVideo.track as RemoteVideoTrack} />
-                  ) : (
-                    <div className="flex flex-col items-center justify-center relative">
-                      {isSpeaking && (
-                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20">
-                          <span className="w-48 h-48 rounded-full bg-emerald-500 animate-ping absolute" />
-                        </div>
-                      )}
-                      <div className={`w-24 h-24 rounded-full flex items-center justify-center mb-3 text-3xl font-bold transition-all ${
-                        isSpeaking ? "bg-emerald-500 text-slate-950 scale-110 shadow-lg shadow-emerald-500/30" : "bg-slate-800 text-slate-300"
-                      }`}>
-                        {remoteId.charAt(0)}
-                      </div>
-                      <span className="text-sm text-slate-400">{isSpeaking ? "Speaking..." : "Camera Off"}</span>
-                    </div>
-                  )}
-                  {/* Remote name badge */}
-                  <div className="absolute bottom-16 left-4 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/10 text-xs flex items-center gap-2 z-10">
-                    <span className="text-slate-200 font-semibold">{remoteId}</span>
-                    {isSpeaking && <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />}
-                  </div>
-                </div>
-              );
-            })}
+              const remoteIsSpeaking = activeSpeakers.includes(remoteId);
+              const localIsSpeaking = activeSpeakers.includes(identity);
 
-            {/* Local video PIP (small corner overlay) */}
-            <div className={`absolute z-10 rounded-xl overflow-hidden border-2 shadow-2xl transition-all ${
-              activeSpeakers.includes(identity) ? "border-emerald-500" : "border-white/20"
-            } ${isMobile ? "bottom-24 right-3 w-28 h-40" : "bottom-24 right-4 w-48 h-36"}`}>
-              {camEnabled && localVideo ? (
-                <VideoTrackRenderer track={localVideo.track as LocalVideoTrack} />
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800">
-                  <div className="w-10 h-10 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 font-bold text-sm">
-                    {identity.charAt(0)}
+              return (
+                <>
+                  {/* MAIN FULLSCREEN VIEW */}
+                  <div className="absolute inset-0 flex items-center justify-center bg-slate-950">
+                    {mainIsLocal ? (
+                      // Local is fullscreen
+                      camEnabled && localVideo ? (
+                        <VideoTrackRenderer track={localVideo.track as LocalVideoTrack} />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center relative">
+                          {localIsSpeaking && (
+                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 animate-pulse">
+                              <span className="w-48 h-48 rounded-full bg-emerald-500/10 absolute" />
+                            </div>
+                          )}
+                          <div className={`w-24 h-24 rounded-full flex items-center justify-center mb-3 text-3xl font-bold transition-all duration-300 ${
+                            localIsSpeaking ? "bg-emerald-500 text-slate-950 scale-110 shadow-lg shadow-emerald-500/30" : "bg-slate-800 text-slate-300"
+                          }`}>
+                            {identity.charAt(0)}
+                          </div>
+                          <span className="text-sm text-slate-400">Your Camera is Off</span>
+                        </div>
+                      )
+                    ) : (
+                      // Remote is fullscreen
+                      rVideo ? (
+                        <VideoTrackRenderer track={rVideo.track as RemoteVideoTrack} />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center relative">
+                          {remoteIsSpeaking && (
+                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 animate-pulse">
+                              <span className="w-48 h-48 rounded-full bg-emerald-500/10 absolute" />
+                            </div>
+                          )}
+                          <div className={`w-24 h-24 rounded-full flex items-center justify-center mb-3 text-3xl font-bold transition-all duration-300 ${
+                            remoteIsSpeaking ? "bg-emerald-500 text-slate-950 scale-110 shadow-lg shadow-emerald-500/30" : "bg-slate-800 text-slate-300"
+                          }`}>
+                            {remoteId.charAt(0)}
+                          </div>
+                          <span className="text-sm text-slate-400">{remoteIsSpeaking ? "Speaking..." : "Camera Off"}</span>
+                        </div>
+                      )
+                    )}
+
+                    {/* Main Feed Label Badge */}
+                    <div className="absolute bottom-28 left-4 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/10 text-[11px] flex items-center gap-2 z-10 select-none">
+                      <span className="text-slate-200 font-semibold">
+                        {mainIsLocal ? `${identity} (You)` : remoteId}
+                      </span>
+                      {((mainIsLocal && localIsSpeaking) || (!mainIsLocal && remoteIsSpeaking)) && (
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-              <div className="absolute bottom-1.5 left-1.5 bg-black/60 backdrop-blur px-1.5 py-0.5 rounded text-[10px] text-slate-300">
-                You
-              </div>
-            </div>
+
+                  {/* FLOATING PICTURE-IN-PICTURE (PiP) OVERLAY */}
+                  <div 
+                    onClick={() => setIsSwapped(!isSwapped)}
+                    className={`absolute z-10 rounded-2xl overflow-hidden border shadow-2xl transition-all duration-300 cursor-pointer hover:scale-105 active:scale-95 group ${
+                      ((!mainIsLocal && localIsSpeaking) || (mainIsLocal && remoteIsSpeaking)) 
+                        ? "border-emerald-500 ring-2 ring-emerald-500/20" 
+                        : "border-white/20 hover:border-white/40"
+                    } ${isMobile ? "bottom-24 right-3 w-28 h-40" : "bottom-24 right-4 w-48 h-36"}`}
+                  >
+                    {!mainIsLocal ? (
+                      // Local video is in PiP
+                      camEnabled && localVideo ? (
+                        <VideoTrackRenderer track={localVideo.track as LocalVideoTrack} />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-slate-900">
+                          <div className="w-10 h-10 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center text-slate-300 font-bold text-sm">
+                            {identity.charAt(0)}
+                          </div>
+                          <span className="text-[9px] text-slate-500 mt-1">Video Off</span>
+                        </div>
+                      )
+                    ) : (
+                      // Remote video is in PiP
+                      rVideo ? (
+                        <VideoTrackRenderer track={rVideo.track as RemoteVideoTrack} />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-slate-900">
+                          <div className="w-10 h-10 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center text-slate-300 font-bold text-sm">
+                            {remoteId.charAt(0)}
+                          </div>
+                          <span className="text-[9px] text-slate-500 mt-1">Video Off</span>
+                        </div>
+                      )
+                    )}
+
+                    {/* Swap Instruction Overlay (Mobile: tap action; Desktop: hover effect) */}
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[10px] text-white font-medium select-none pointer-events-none">
+                      <span className="bg-black/60 px-2.5 py-1 rounded-full flex items-center gap-1 backdrop-blur-sm scale-90 group-hover:scale-100 transition-transform">
+                        Tap to swap
+                      </span>
+                    </div>
+
+                    {/* PiP Name Badge */}
+                    <div className="absolute bottom-1.5 left-1.5 bg-black/60 backdrop-blur px-1.5 py-0.5 rounded text-[10px] text-slate-300 pointer-events-none select-none">
+                      {!mainIsLocal ? "You" : remoteId}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
       </div>
 
-      {/* ── Control Bar ── */}
-      <div className={`absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-black/90 via-black/60 to-transparent ${isMobile ? "pb-6 pt-10 px-4" : "pb-5 pt-8 px-6"}`}>
-        <div className="flex items-center justify-center gap-3">
-          {/* Mic */}
+      {/* ── Floating Premium Control Pill (WhatsApp / Instagram style) ── */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-max max-w-[90vw]">
+        <div className="flex items-center gap-3 bg-slate-950/75 border border-white/10 px-5 py-3 rounded-full backdrop-blur-xl shadow-2xl ring-1 ring-white/5">
+          {/* Microphone Mute Toggle */}
           <button
             onClick={handleToggleMic}
-            className={`p-3.5 rounded-full border transition-all active:scale-95 ${
+            className={`p-3 rounded-full border transition-all duration-200 active:scale-90 ${
               micEnabled 
-                ? "bg-white/10 border-white/10 hover:bg-white/15 text-white" 
+                ? "bg-white/10 border-white/10 hover:bg-white/20 text-white" 
                 : "bg-red-500/20 border-red-500/30 hover:bg-red-500/30 text-red-400"
             }`}
             title={micEnabled ? "Mute Microphone" : "Unmute Microphone"}
           >
-            {micEnabled ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
+            {micEnabled ? <Mic className="w-4.5 h-4.5" /> : <MicOff className="w-4.5 h-4.5" />}
           </button>
 
-          {/* Cam */}
+          {/* Camera Mute Toggle */}
           <button
             onClick={handleToggleCam}
-            className={`p-3.5 rounded-full border transition-all active:scale-95 ${
+            className={`p-3 rounded-full border transition-all duration-200 active:scale-90 ${
               camEnabled 
-                ? "bg-white/10 border-white/10 hover:bg-white/15 text-white" 
+                ? "bg-white/10 border-white/10 hover:bg-white/20 text-white" 
                 : "bg-red-500/20 border-red-500/30 hover:bg-red-500/30 text-red-400"
             }`}
             title={camEnabled ? "Turn Off Camera" : "Turn On Camera"}
           >
-            {camEnabled ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
+            {camEnabled ? <Video className="w-4.5 h-4.5" /> : <VideoOff className="w-4.5 h-4.5" />}
           </button>
 
-          {/* Flip Camera (mobile only, 2+ cameras) */}
+          {/* Flip Camera (Mobile only) */}
           {isMobile && cameras.length >= 2 && (
             <button
               onClick={handleFlipCamera}
-              className="p-3.5 rounded-full border bg-white/10 border-white/10 hover:bg-white/15 text-white transition-all active:scale-95"
+              className="p-3 rounded-full border bg-white/10 border-white/10 hover:bg-white/20 text-white transition-all duration-200 active:scale-90"
               title="Flip Camera"
             >
-              <SwitchCamera className="w-5 h-5" />
+              <SwitchCamera className="w-4.5 h-4.5" />
             </button>
           )}
 
-          {/* Screen Share (desktop only) */}
+          {/* Screen Share (Desktop only) */}
           {!isMobile && (
             <button
               onClick={handleToggleScreenShare}
-              className={`p-3.5 rounded-full border transition-all active:scale-95 ${
+              className={`p-3 rounded-full border transition-all duration-200 active:scale-90 ${
                 screenShareEnabled 
                   ? "bg-emerald-500/20 border-emerald-500/30 hover:bg-emerald-500/30 text-emerald-400" 
-                  : "bg-white/10 border-white/10 hover:bg-white/15 text-white"
+                  : "bg-white/10 border-white/10 hover:bg-white/20 text-white"
               }`}
               title={screenShareEnabled ? "Stop Sharing" : "Share Screen"}
             >
-              {screenShareEnabled ? <MonitorOff className="w-5 h-5" /> : <Monitor className="w-5 h-5" />}
+              {screenShareEnabled ? <MonitorOff className="w-4.5 h-4.5" /> : <Monitor className="w-4.5 h-4.5" />}
             </button>
           )}
 
-          {/* Settings */}
+          {/* Settings Panel Toggle */}
           <button
             onClick={() => setShowSettings(!showSettings)}
-            className={`p-3.5 rounded-full border transition-all active:scale-95 ${
+            className={`p-3 rounded-full border transition-all duration-200 active:scale-90 ${
               showSettings 
                 ? "bg-white/20 border-white/30 text-white" 
-                : "bg-white/10 border-white/10 hover:bg-white/15 text-slate-300 hover:text-white"
+                : "bg-white/10 border-white/10 hover:bg-white/20 text-slate-300 hover:text-white"
             }`}
             title="Device Settings"
           >
-            <Settings className="w-5 h-5" />
+            <Settings className="w-4.5 h-4.5" />
           </button>
 
-          {/* Hangup */}
+          {/* Call Disconnect / Hangup Button */}
           <button
             onClick={handleDisconnect}
-            className="p-3.5 rounded-full bg-red-600 hover:bg-red-500 active:scale-95 text-white shadow-lg shadow-red-600/30 hover:shadow-red-500/40 transition-all ml-2"
+            className="p-3 rounded-full bg-red-600 hover:bg-red-500 active:scale-90 text-white shadow-lg shadow-red-600/30 hover:shadow-red-500/40 transition-all duration-200 border border-red-500/20"
             title="Leave Call"
           >
-            <PhoneOff className="w-5 h-5 rotate-[135deg]" />
+            <PhoneOff className="w-4.5 h-4.5 rotate-[135deg]" />
           </button>
         </div>
       </div>
@@ -768,16 +887,31 @@ function VideoTrackRenderer({ track }: { track: RemoteVideoTrack | LocalVideoTra
   return <video ref={ref} autoPlay playsInline className="w-full h-full object-cover rounded-xl" />;
 }
 
-function AudioTrackRenderer({ track }: { track: RemoteAudioTrack | LocalAudioTrack }) {
+function AudioTrackRenderer({ track, sinkId }: { track: RemoteAudioTrack | LocalAudioTrack; sinkId?: string }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     track.attach(el);
+
+    if (sinkId && typeof (el as any).setSinkId === "function") {
+      (el as any).setSinkId(sinkId).catch((err: any) => {
+        console.warn("[AudioTrackRenderer] Failed to set sinkId on audio output element:", err);
+      });
+    }
+
     return () => {
       track.detach(el);
     };
-  }, [track]);
+  }, [track, sinkId]);
 
-  return <audio ref={ref} autoPlay className="hidden" />;
+  return (
+    <audio 
+      ref={ref} 
+      autoPlay 
+      playsInline
+      className="absolute w-px h-px opacity-0 pointer-events-none"
+      style={{ top: "-10px", left: "-10px" }}
+    />
+  );
 }
