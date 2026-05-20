@@ -87,13 +87,30 @@ export function CallConference({
   useEffect(() => {
     async function loadDevices() {
       try {
+        // Try getting both first
         await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      } catch (err) {
+        console.warn("Failed to get both audio & video permissions, trying audio-only:", err);
+        try {
+          await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (audioErr) {
+          console.warn("Failed to get audio permission, trying video-only:", audioErr);
+          try {
+            await navigator.mediaDevices.getUserMedia({ video: true });
+          } catch (videoErr) {
+            console.warn("Failed to get any media permissions:", videoErr);
+          }
+        }
+      }
+
+      // Enumerate devices regardless of permission outcomes
+      try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         setCameras(devices.filter(d => d.kind === "videoinput"));
         setMicrophones(devices.filter(d => d.kind === "audioinput"));
         setSpeakers(devices.filter(d => d.kind === "audiooutput"));
-      } catch (err) {
-        console.warn("Failed to query media devices:", err);
+      } catch (enumErr) {
+        console.warn("Failed to enumerate devices:", enumErr);
       }
     }
     loadDevices();
@@ -223,9 +240,22 @@ export function CallConference({
         await r.connect(wsUrl, token);
         setConnecting(false);
 
-        // Publish local mic & camera
-        await r.localParticipant.setMicrophoneEnabled(true);
-        await r.localParticipant.setCameraEnabled(true);
+        // Publish local mic & camera (gracefully fallback if permission is denied or no devices exist)
+        try {
+          await r.localParticipant.setMicrophoneEnabled(true);
+          setMicEnabled(true);
+        } catch (micErr) {
+          console.warn("Failed to auto-enable microphone:", micErr);
+          setMicEnabled(false);
+        }
+
+        try {
+          await r.localParticipant.setCameraEnabled(true);
+          setCamEnabled(true);
+        } catch (camErr) {
+          console.warn("Failed to auto-enable camera:", camErr);
+          setCamEnabled(false);
+        }
 
         // Start call duration timer
         setCallDuration(0);
@@ -253,15 +283,23 @@ export function CallConference({
   const handleToggleMic = async () => {
     if (!room) return;
     const next = !micEnabled;
-    await room.localParticipant.setMicrophoneEnabled(next);
-    setMicEnabled(next);
+    try {
+      await room.localParticipant.setMicrophoneEnabled(next);
+      setMicEnabled(next);
+    } catch (err) {
+      console.warn("Failed to toggle microphone:", err);
+    }
   };
 
   const handleToggleCam = async () => {
     if (!room) return;
     const next = !camEnabled;
-    await room.localParticipant.setCameraEnabled(next);
-    setCamEnabled(next);
+    try {
+      await room.localParticipant.setCameraEnabled(next);
+      setCamEnabled(next);
+    } catch (err) {
+      console.warn("Failed to toggle camera:", err);
+    }
   };
 
   const handleToggleScreenShare = async () => {
