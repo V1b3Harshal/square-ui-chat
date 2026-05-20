@@ -302,6 +302,23 @@ export function ChatMessage({
     }
   }, [interactAnim]);
 
+  useEffect(() => {
+    if (!showReactionMenu) return;
+
+    const handleGlobalClose = () => {
+      setShowReactionMenu(false);
+      setShowExtendedReactions(false);
+    };
+
+    window.addEventListener("scroll", handleGlobalClose, true);
+    window.addEventListener("focusin", handleGlobalClose);
+
+    return () => {
+      window.removeEventListener("scroll", handleGlobalClose, true);
+      window.removeEventListener("focusin", handleGlobalClose);
+    };
+  }, [showReactionMenu]);
+
   const handleTouchStart = (e: React.TouchEvent) => { 
     touchStartX.current = e.touches[0].clientX; 
   };
@@ -348,14 +365,31 @@ export function ChatMessage({
           </button>
         )}
 
-        <div className={cn("rounded-2xl px-3.5 pt-2 relative transition-all duration-200",
-          (message.reaction || message.aiReaction) ? "pb-6" : "pb-2",
-          message.isSticker || isSingleEmo || (isDoubleEmo && !mixFailed)
-            ? "bg-transparent p-0 shadow-none border-0" 
-            : isUser 
-              ? "bg-chat-sent-bg text-chat-sent-fg rounded-tr-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)]" 
-              : "bg-chat-received-bg text-chat-received-fg rounded-tl-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] dark:shadow-[0_1.5px_2px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)]"
-        )}>
+        <div 
+          onClick={(e) => {
+            if (onReaction) {
+              const target = e.target as HTMLElement;
+              if (
+                target.closest("button") || 
+                target.closest("audio") || 
+                target.closest("a")
+              ) {
+                return;
+              }
+              if (navigator.vibrate) navigator.vibrate(15);
+              setShowReactionMenu(p => !p);
+              setShowExtendedReactions(false);
+            }
+          }}
+          className={cn("rounded-2xl px-3.5 pt-2 relative transition-all duration-200 cursor-pointer select-none",
+            (message.reaction || message.aiReaction) ? "pb-6" : "pb-2",
+            message.isSticker || isSingleEmo || (isDoubleEmo && !mixFailed)
+              ? "bg-transparent p-0 shadow-none border-0" 
+              : isUser 
+                ? "bg-chat-sent-bg text-chat-sent-fg rounded-tr-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] hover:brightness-[0.98] active:brightness-95" 
+                : "bg-chat-received-bg text-chat-received-fg rounded-tl-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] dark:shadow-[0_1.5px_2px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)] hover:brightness-[0.98] active:brightness-95"
+          )}
+        >
           {/* Sticker display */}
           {message.isSticker && message.imageUrl && (
             <div 
@@ -559,142 +593,81 @@ export function ChatMessage({
               )}
             </div>
           )}
+          {/* Integrated One-Tap Reaction Popup aligned directly to the bubble */}
+          {showReactionMenu && (
+            <>
+              <div 
+                className="fixed inset-0 z-40 bg-transparent cursor-default" 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowReactionMenu(false);
+                  setShowExtendedReactions(false);
+                }} 
+              />
+              <div className={cn(
+                "absolute bottom-full mb-2.5 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 p-2 border border-border bg-popover/95 dark:bg-popover/98 backdrop-blur-md shadow-2xl rounded-2xl",
+                showExtendedReactions ? "w-[240px]" : "w-[264px]",
+                isUser ? "right-2" : "left-2"
+              )}>
+                {showExtendedReactions ? (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex justify-between items-center px-1 pb-1 border-b border-border/60">
+                      <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Reactions</span>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); setShowExtendedReactions(false); }}
+                        className="text-[10px] text-primary hover:underline font-bold"
+                      >
+                        Back
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-6 gap-1 max-h-[160px] overflow-y-auto no-scrollbar">
+                      {EXTENDED_EMOJIS.map(emoji => (
+                        <button
+                          key={emoji}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (navigator.vibrate) navigator.vibrate(20);
+                            onReaction?.(message.id, message.reaction === emoji ? null : emoji);
+                            setShowReactionMenu(false);
+                            setShowExtendedReactions(false);
+                          }}
+                          className="text-lg hover:scale-125 transition-transform p-1 select-none flex items-center justify-center rounded-lg hover:bg-accent active:bg-accent/80"
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between px-1 py-0.5">
+                    {QUICK_EMOJIS.map(emoji => (
+                      <button
+                        key={emoji}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (navigator.vibrate) navigator.vibrate(20);
+                          onReaction?.(message.id, message.reaction === emoji ? null : emoji);
+                          setShowReactionMenu(false);
+                        }}
+                        className="text-xl hover:scale-125 transition-transform p-1 select-none active:scale-90"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setShowExtendedReactions(true); }}
+                      className="text-lg hover:scale-125 transition-transform p-1 select-none text-muted-foreground hover:text-foreground font-bold active:scale-90"
+                      title="More emojis"
+                    >
+                      ＋
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
-
-      {!isCovered && (
-        <div className={cn("flex items-center gap-1 self-center transition-all duration-200 opacity-100 md:opacity-0 md:group-hover:opacity-100 shrink-0",
-          isUser ? "order-first mr-1 md:mr-1.5" : "ml-1 md:ml-1.5"
-        )}>
-
-          {onReply && (
-            <button
-              onClick={() => onReply(message)}
-              onMouseDown={(e) => e.preventDefault()}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onReply(message);
-              }}
-              className="p-1 md:p-1.5 rounded-full hover:bg-accent active:bg-accent/80 transition-colors"
-              title="Reply"
-            >
-              <Reply className="size-3.5 md:size-4 text-muted-foreground/60 hover:text-muted-foreground" />
-            </button>
-          )}
-          {onReaction && (
-            <div className="relative group/react">
-              <button
-                onClick={() => {
-                  setShowReactionMenu(p => !p);
-                  setShowExtendedReactions(false);
-                }}
-                onMouseDown={(e) => e.preventDefault()}
-                onTouchStart={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setShowReactionMenu(p => !p);
-                  setShowExtendedReactions(false);
-                }}
-                className="p-1 md:p-1.5 rounded-full hover:bg-accent active:bg-accent/80 transition-colors"
-                title="React"
-              >
-                <Smile className="size-3.5 md:size-4 text-muted-foreground/60 hover:text-muted-foreground" />
-              </button>
-              
-              {showReactionMenu && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => { setShowReactionMenu(false); setShowExtendedReactions(false); }} />
-                  <div className={cn(
-                    "absolute bottom-full mb-1 bg-popover border border-border shadow-lg z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 p-2",
-                    showExtendedReactions ? "w-[240px] rounded-2xl" : "w-auto rounded-full",
-                    isUser ? "right-0" : "left-0"
-                  )}>
-                    {showExtendedReactions ? (
-                      <div className="flex flex-col gap-2">
-                        <div className="flex justify-between items-center px-1 border-b border-border pb-1">
-                          <span className="text-[11px] font-semibold text-muted-foreground">Reactions</span>
-                          <button 
-                            onClick={() => setShowExtendedReactions(false)}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onTouchStart={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setShowExtendedReactions(false);
-                            }}
-                            className="text-[10px] text-primary hover:underline font-medium"
-                          >
-                            Back
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-6 gap-1 max-h-[160px] overflow-y-auto no-scrollbar">
-                          {EXTENDED_EMOJIS.map(emoji => (
-                            <button
-                              key={emoji}
-                              onClick={() => {
-                                onReaction(message.id, message.reaction === emoji ? null : emoji);
-                                setShowReactionMenu(false);
-                                setShowExtendedReactions(false);
-                              }}
-                              onMouseDown={(e) => e.preventDefault()}
-                              onTouchStart={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                onReaction(message.id, message.reaction === emoji ? null : emoji);
-                                setShowReactionMenu(false);
-                                setShowExtendedReactions(false);
-                              }}
-                              className="text-lg hover:scale-125 transition-transform p-1 leading-none select-none flex items-center justify-center rounded hover:bg-accent"
-                            >
-                              {emoji}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1 px-1 py-0.5">
-                        {QUICK_EMOJIS.map(emoji => (
-                          <button
-                            key={emoji}
-                            onClick={() => {
-                              onReaction(message.id, message.reaction === emoji ? null : emoji);
-                              setShowReactionMenu(false);
-                            }}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onTouchStart={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              onReaction(message.id, message.reaction === emoji ? null : emoji);
-                              setShowReactionMenu(false);
-                            }}
-                            className="text-lg hover:scale-125 transition-transform px-1 leading-none select-none"
-                          >
-                            {emoji}
-                          </button>
-                        ))}
-                        <button
-                          onClick={() => setShowExtendedReactions(true)}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onTouchStart={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setShowExtendedReactions(true);
-                          }}
-                          className="text-base hover:scale-125 transition-transform px-1.5 leading-none select-none text-muted-foreground hover:text-foreground font-bold"
-                          title="More emojis"
-                        >
-                          ＋
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
     </div>
   );
 }

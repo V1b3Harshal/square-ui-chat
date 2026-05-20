@@ -3,7 +3,7 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon, Sticker, Keyboard, Trash2, Check } from "lucide-react";
+import { XIcon, PaperclipIcon, EyeIcon, EyeOffIcon, MicIcon, StopCircleIcon, Github, Smile, MenuIcon, Sticker, Keyboard, Trash2, Check, Star } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ChatMessage } from "./chat-message";
 import { cn } from "@/lib/utils";
@@ -439,6 +439,7 @@ export function ChatConversationView({
 
   const handleSend = () => {
     if (!message.trim() && !imageUrl) return;
+    if (navigator.vibrate) navigator.vibrate(30);
     onSend(message, replyingTo || undefined);
     setReplyingTo(null);
     setTimeout(() => {
@@ -710,9 +711,12 @@ export function ChatConversationView({
                   type="button"
                   disabled={isSpamLocked}
                   onClick={() => {
+                    if (navigator.vibrate) navigator.vibrate(15);
                     if (showStickerMenu) {
-                      setShowStickerMenu(false);
                       textareaRef.current?.focus();
+                      setTimeout(() => {
+                        setShowStickerMenu(false);
+                      }, 100);
                     } else {
                       textareaRef.current?.blur();
                       setShowStickerMenu(true);
@@ -983,16 +987,19 @@ export function ChatConversationView({
                       <button
                         key={set.name}
                         type="button"
-                        onClick={() => setActiveSetIndex(idx)}
+                        onClick={() => {
+                          if (navigator.vibrate) navigator.vibrate(12);
+                          setActiveSetIndex(idx);
+                        }}
                         className={cn(
                           "size-8 rounded-full flex items-center justify-center shrink-0 border transition-all text-xs",
                           activeSetIndex === idx
-                            ? "border-primary bg-primary/10 text-primary scale-110"
+                            ? "border-amber-500 bg-amber-500/10 text-amber-600 scale-110"
                             : "border-border/60 bg-transparent hover:bg-muted text-muted-foreground"
                         )}
                         title="Recent Stickers"
                       >
-                        ⭐
+                        <Star className={cn("size-4", activeSetIndex === idx ? "text-amber-500 fill-amber-500" : "text-muted-foreground")} />
                       </button>
                     );
                   }
