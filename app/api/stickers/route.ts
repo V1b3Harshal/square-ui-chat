@@ -1,6 +1,8 @@
 import { redis } from "@/lib/redis";
 
 export const runtime = "edge";
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function GET() {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -85,7 +87,14 @@ export async function GET() {
       }
     }
 
-    return Response.json(sets);
+    return new Response(JSON.stringify(sets), {
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+        "Pragma": "no-cache",
+        "Expires": "0",
+      }
+    });
   } catch (err) {
     console.error("Stickers list route error:", err);
     return new Response("Server error", { status: 500 });
