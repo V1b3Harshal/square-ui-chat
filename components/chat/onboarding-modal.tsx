@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -12,6 +12,22 @@ import {
 } from "@/components/ui/select";
 import { Logo } from "@/components/ui/logo";
 
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: string | HTMLElement,
+        options: {
+          sitekey: string;
+          callback: (token: string) => void;
+          "error-callback"?: () => void;
+          theme?: "light" | "dark" | "auto";
+        }
+      ) => string;
+    };
+  }
+}
+
 interface OnboardingModalProps {
   onComplete: (name: string, source: string, purpose: string) => void;
 }
@@ -20,16 +36,71 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
   const [name, setName] = useState("");
   const [source, setSource] = useState("");
   const [purpose, setPurpose] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  
+  const turnstileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const scriptId = "cf-turnstile-script";
+    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    
+    const renderWidget = () => {
+      if (window.turnstile && turnstileRef.current) {
+        try {
+          window.turnstile.render(turnstileRef.current, {
+            sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA",
+            callback: (token: string) => {
+              setTurnstileToken(token);
+            },
+            "error-callback": () => {
+              console.error("Turnstile verification failed");
+            },
+            theme: "dark"
+          });
+        } catch (e) {
+          console.error("Failed to render Turnstile", e);
+        }
+      }
+    };
+
+    if (!script) {
+      script = document.createElement("script");
+      script.id = scriptId;
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onloadTurnstileCallback";
+      script.async = true;
+      script.defer = true;
+      document.body.appendChild(script);
+      
+      (window as any).onloadTurnstileCallback = () => {
+        renderWidget();
+      };
+    } else {
+      if ((window as any).turnstile) {
+        renderWidget();
+      } else {
+        const checkInterval = setInterval(() => {
+          if ((window as any).turnstile) {
+            clearInterval(checkInterval);
+            renderWidget();
+          }
+        }, 100);
+      }
+    }
+
+    return () => {
+      delete (window as any).onloadTurnstileCallback;
+    };
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim()) {
+    if (name.trim() && turnstileToken) {
       onComplete(name.trim(), source, purpose);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl relative overflow-hidden">
         {/* Glow effect */}
         <div className="absolute top-0 right-0 -mr-16 -mt-16 h-32 w-32 rounded-full bg-purple-500/20 blur-3xl"></div>
@@ -92,11 +163,16 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
             </Select>
           </div>
 
-          <div className="pt-4">
+          {/* Cloudflare Turnstile */}
+          <div className="flex justify-center py-2 shrink-0 select-none">
+            <div ref={turnstileRef} className="min-h-[65px] flex items-center justify-center"></div>
+          </div>
+
+          <div className="pt-2">
             <Button 
               type="submit" 
               className="w-full h-11"
-              disabled={!name.trim()}
+              disabled={!name.trim() || !turnstileToken}
             >
               Get Started
             </Button>

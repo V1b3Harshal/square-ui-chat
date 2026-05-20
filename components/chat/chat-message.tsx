@@ -19,10 +19,6 @@ interface ChatMessageProps {
   onReaction?: (id: string, emoji: string | null) => void;
   onExpire?: (id: string) => void;
   onStickerClick?: (imageUrl: string) => void;
-  isSelected?: boolean;
-  isSelectionMode?: boolean;
-  onToggleSelect?: () => void;
-  onLongPress?: () => void;
 }
 
 // ── Accurate audio player (RAF-based progress) ──
@@ -280,13 +276,8 @@ export function ChatMessage({
   onScrollToMessage, 
   onReaction, 
   onExpire, 
-  onStickerClick,
-  isSelected = false,
-  isSelectionMode = false,
-  onToggleSelect,
-  onLongPress
+  onStickerClick
 }: ChatMessageProps) {
-  const [showReplyHint, setShowReplyHint] = useState(false);
   const [showReactionMenu, setShowReactionMenu] = useState(false);
   const [showExtendedReactions, setShowExtendedReactions] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -303,38 +294,6 @@ export function ChatMessage({
   const [mixSwap, setMixSwap] = useState(false);
   const [interactAnim, setInteractAnim] = useState(false);
 
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const startCoordinates = useRef({ x: 0, y: 0 });
-
-  const startLongPress = (x: number, y: number) => {
-    // Only allow selection on text messages (with actual content, not stickers/audio/images)
-    if (message.isSticker || message.audioUrl || !message.content || message.imageUrl) return;
-    startCoordinates.current = { x, y };
-    longPressTimer.current = setTimeout(() => {
-      if (onLongPress) {
-        onLongPress();
-        if (typeof window !== "undefined" && navigator.vibrate) {
-          navigator.vibrate(50);
-        }
-      }
-    }, 600);
-  };
-
-  const cancelLongPress = () => {
-    if (longPressTimer.current) {
-      clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-    }
-  };
-
-  const checkMoveDelta = (x: number, y: number) => {
-    const dx = Math.abs(x - startCoordinates.current.x);
-    const dy = Math.abs(y - startCoordinates.current.y);
-    if (dx > 15 || dy > 15) {
-      cancelLongPress();
-    }
-  };
-
   useEffect(() => {
     if (interactAnim) {
       const t = setTimeout(() => setInteractAnim(false), 800);
@@ -344,19 +303,12 @@ export function ChatMessage({
 
   const handleTouchStart = (e: React.TouchEvent) => { 
     touchStartX.current = e.touches[0].clientX; 
-    startLongPress(e.touches[0].clientX, e.touches[0].clientY);
   };
   const handleTouchMove = (e: React.TouchEvent) => {
     const diff = e.touches[0].clientX - touchStartX.current;
-    if (diff > 0 && !isSelectionMode) setSwipeOffset(Math.min(diff, 80));
-    checkMoveDelta(e.touches[0].clientX, e.touches[0].clientY);
+    if (diff > 0) setSwipeOffset(Math.min(diff, 80));
   };
   const handleTouchEnd = () => {
-    cancelLongPress();
-    if (isSelectionMode) {
-      if (onToggleSelect) onToggleSelect();
-      return;
-    }
     if (swipeOffset > 50 && onReply) onReply(message);
     setSwipeOffset(0);
     const now = Date.now();
@@ -367,8 +319,7 @@ export function ChatMessage({
 
   return (
     <div
-      className={cn("flex gap-3 relative group transition-all duration-250",
-        isSelectionMode ? "select-none cursor-pointer" : "select-text",
+      className={cn("flex gap-3 relative group transition-all duration-250 select-text",
         isUser ? "justify-end" : "justify-start",
         isCovered && "blur-[6px] select-none pointer-events-none opacity-60"
       )}
@@ -376,51 +327,7 @@ export function ChatMessage({
       onTouchStart={handleTouchStart} 
       onTouchMove={handleTouchMove} 
       onTouchEnd={handleTouchEnd}
-      onMouseDown={(e) => {
-        if (!isSelectionMode) startLongPress(e.clientX, e.clientY);
-      }}
-      onMouseMove={(e) => {
-        checkMoveDelta(e.clientX, e.clientY);
-      }}
-      onMouseUp={cancelLongPress}
-      onClick={(e) => {
-        // If the user selected text natively, do not trigger selection mode toggle
-        const selection = typeof window !== "undefined" ? window.getSelection()?.toString() : "";
-        if (selection && selection.length > 0) {
-          return;
-        }
-        if (isSelectionMode) {
-          e.preventDefault();
-          e.stopPropagation();
-          if (onToggleSelect) onToggleSelect();
-        }
-      }}
-      onMouseEnter={() => {
-        if (!isSelectionMode) setShowReplyHint(true);
-      }} 
-      onMouseLeave={() => {
-        cancelLongPress();
-        setShowReplyHint(false);
-      }}
     >
-      {/* Visual indicator of multi-selection on the side */}
-      {isSelectionMode && (
-        <div className={cn(
-          "flex items-center justify-center transition-all duration-200 shrink-0",
-          isUser ? "order-last ml-2" : "order-first mr-2"
-        )}>
-          <div className={cn(
-            "size-5.5 rounded-full border-2 flex items-center justify-center transition-all duration-200",
-            isSelected 
-              ? "bg-primary border-primary text-primary-foreground scale-110 shadow-sm"
-              : "border-muted-foreground/30 bg-background/50 hover:border-primary/50"
-          )}>
-            {isSelected && (
-              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="size-3.5"><path d="M20 6 9 17l-5-5"/></svg>
-            )}
-          </div>
-        </div>
-      )}
 
       {swipeOffset > 10 && (
         <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-full pl-2 opacity-60">
@@ -445,12 +352,8 @@ export function ChatMessage({
           message.isSticker || isSingleEmo || (isDoubleEmo && !mixFailed)
             ? "bg-transparent p-0 shadow-none border-0" 
             : isUser 
-              ? isSelected
-                ? "bg-primary/20 text-foreground ring-2 ring-primary/80 scale-[1.02] shadow-lg"
-                : "bg-chat-sent-bg text-chat-sent-fg rounded-tr-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)]" 
-              : isSelected
-                ? "bg-primary/20 text-foreground ring-2 ring-primary/80 scale-[1.02] shadow-lg rounded-tl-none"
-                : "bg-chat-received-bg text-chat-received-fg rounded-tl-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] dark:shadow-[0_1.5px_2px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)]"
+              ? "bg-chat-sent-bg text-chat-sent-fg rounded-tr-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)]" 
+              : "bg-chat-received-bg text-chat-received-fg rounded-tl-none shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] dark:shadow-[0_1.5px_2px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)]"
         )}>
           {/* Sticker display */}
           {message.isSticker && message.imageUrl && (
@@ -511,7 +414,7 @@ export function ChatMessage({
 
           {message.content && (
             isSingleEmo ? (() => {
-              const codePoints = Array.from(message.content).map(char => char.codePointAt(0)?.toString(16));
+              const codePoints = Array.from(message.content.trim()).map(char => char.codePointAt(0)?.toString(16));
               const cleanPoints = codePoints.filter(cp => cp && cp !== "fe0f" && cp !== "fe0e");
               const hexStr = cleanPoints.join("_");
               const animUrl = `https://fonts.gstatic.com/s/e/notoemoji/latest/${hexStr}/512.gif`;
@@ -629,29 +532,11 @@ export function ChatMessage({
         </div>
       </div>
 
-      {showReplyHint && !isCovered && (
-        <div className={cn("flex items-center gap-1 self-center opacity-0 group-hover:opacity-100 transition-opacity",
-          isUser ? "order-first" : ""
+      {!isCovered && (
+        <div className={cn("flex items-center gap-1 self-center transition-all duration-200 opacity-100 md:opacity-0 md:group-hover:opacity-100 shrink-0",
+          isUser ? "order-first mr-1 md:mr-1.5" : "ml-1 md:ml-1.5"
         )}>
-          {!message.isSticker && !message.audioUrl && message.content && !message.imageUrl && onLongPress && (
-            <button
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onLongPress();
-              }}
-              onMouseDown={(e) => e.preventDefault()}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onLongPress();
-              }}
-              className="p-1.5 rounded-full hover:bg-accent transition-colors"
-              title="Select Message"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="size-4 text-muted-foreground"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
-            </button>
-          )}
+
           {onReply && (
             <button
               onClick={() => onReply(message)}
@@ -661,10 +546,10 @@ export function ChatMessage({
                 e.stopPropagation();
                 onReply(message);
               }}
-              className="p-1.5 rounded-full hover:bg-accent transition-colors"
+              className="p-1 md:p-1.5 rounded-full hover:bg-accent active:bg-accent/80 transition-colors"
               title="Reply"
             >
-              <Reply className="size-4 text-muted-foreground" />
+              <Reply className="size-3.5 md:size-4 text-muted-foreground/60 hover:text-muted-foreground" />
             </button>
           )}
           {onReaction && (
@@ -681,18 +566,19 @@ export function ChatMessage({
                   setShowReactionMenu(p => !p);
                   setShowExtendedReactions(false);
                 }}
-                className="p-1.5 rounded-full hover:bg-accent transition-colors"
+                className="p-1 md:p-1.5 rounded-full hover:bg-accent active:bg-accent/80 transition-colors"
                 title="React"
               >
-                <Smile className="size-4 text-muted-foreground" />
+                <Smile className="size-3.5 md:size-4 text-muted-foreground/60 hover:text-muted-foreground" />
               </button>
               
               {showReactionMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => { setShowReactionMenu(false); setShowExtendedReactions(false); }} />
                   <div className={cn(
-                    "absolute bottom-full mb-1 left-1/2 -translate-x-1/2 bg-popover border border-border shadow-lg z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 p-2",
-                    showExtendedReactions ? "w-[240px] rounded-2xl" : "w-auto rounded-full"
+                    "absolute bottom-full mb-1 bg-popover border border-border shadow-lg z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 p-2",
+                    showExtendedReactions ? "w-[240px] rounded-2xl" : "w-auto rounded-full",
+                    isUser ? "right-0" : "left-0"
                   )}>
                     {showExtendedReactions ? (
                       <div className="flex flex-col gap-2">

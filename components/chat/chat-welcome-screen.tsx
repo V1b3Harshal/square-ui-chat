@@ -79,6 +79,7 @@ export function ChatWelcomeScreen({
               variant={selectedMode === mode.id ? "secondary" : "ghost"}
               className={cn("gap-2", selectedMode === mode.id && "bg-accent")}
               onClick={() => onModeChange(mode.id)}
+              onMouseDown={(e) => e.preventDefault()}
             >
               <mode.icon className="size-4" />
               <span>{mode.label}</span>

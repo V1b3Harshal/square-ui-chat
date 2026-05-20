@@ -117,6 +117,7 @@ export function ChatInputBox({
             variant="ghost"
             size="icon-sm"
             onClick={() => fileInputRef.current?.click()}
+            onMouseDown={(e) => e.preventDefault()}
             className="size-7 rounded-full border border-border/40 bg-transparent hover:bg-muted/50"
           >
             <PaperclipIcon className="size-4 text-muted-foreground" />
@@ -127,6 +128,7 @@ export function ChatInputBox({
                 variant={selectedMode === "deep-search" ? "secondary" : "ghost"}
                 size="sm"
                 onClick={() => onModeChange(selectedMode === "deep-search" ? "fast" : "deep-search")}
+                onMouseDown={(e) => e.preventDefault()}
                 className={cn("gap-1.5 h-7 rounded-full border border-border/40 px-3 transition-colors", 
                   selectedMode === "deep-search" ? "bg-accent/80" : "bg-transparent hover:bg-muted/50")}
               >
@@ -139,6 +141,7 @@ export function ChatInputBox({
                 variant={selectedMode === "think" ? "secondary" : "ghost"}
                 size="sm"
                 onClick={() => onModeChange(selectedMode === "think" ? "fast" : "think")}
+                onMouseDown={(e) => e.preventDefault()}
                 className={cn("gap-1.5 h-7 rounded-full border border-border/40 px-3 transition-colors",
                   selectedMode === "think" ? "bg-purple-500/20 text-purple-600 dark:text-purple-400 border-purple-500/30" : "bg-transparent hover:bg-muted/50")}
               >
@@ -158,6 +161,7 @@ export function ChatInputBox({
                 <Button
                   variant="ghost"
                   size="sm"
+                  onMouseDown={(e) => e.preventDefault()}
                   className="gap-1.5 h-7 px-2 border border-border/40 rounded-full bg-transparent hover:bg-muted/50"
                 >
                   <Logo className="size-5" />
@@ -191,6 +195,7 @@ export function ChatInputBox({
             onClick={() => {
               if (message.trim() || imageUrl) onSend();
             }}
+            onMouseDown={(e) => e.preventDefault()}
             disabled={!message.trim() && !imageUrl}
             className="size-7.5 rounded-full shrink-0 bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-30 transition-opacity"
           >
