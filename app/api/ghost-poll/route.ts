@@ -59,6 +59,34 @@ export async function GET(req: Request) {
     // Admin last seen
     const adminLastSeen = await redis.get("ghost:admin:lastseen");
 
+    // Inactivity checking: Auto-end session after 3 minutes of admin inactivity
+    const lastActivity = adminLastSeen 
+      ? Math.max(Number(adminLastSeen), activeObj?.createdAt || 0) 
+      : (activeObj?.createdAt || Date.now());
+    const inactiveSeconds = (Date.now() - lastActivity) / 1000;
+
+    if (inactiveSeconds > 180) { // 3 minutes
+      await redis.set(`ghost:kill:${sessionId}`, "inactive", { ex: 10 });
+      await redis.del("ghost:active");
+      await redis.del(`ghost:timer:${sessionId}`);
+      await redis.del(`ghost:replies:${sessionId}`);
+      
+      const botToken = process.env.TELEGRAM_BOT_TOKEN;
+      const chatId = process.env.TELEGRAM_CHAT_ID;
+      if (botToken && chatId) {
+        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: `⏱ *Session closed* due to 3 minutes of admin inactivity.`,
+            parse_mode: "Markdown",
+          }),
+        });
+      }
+      return Response.json({ killed: true, reason: "inactive", messages: [] });
+    }
+
     return Response.json({
       killed: false,
       messages: msgs,

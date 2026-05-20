@@ -517,13 +517,17 @@ export function ChatConversationView({
       {/* ── Session ended / replaced banner ── */}
       {showEnded && (
         <div className="mx-3 md:mx-6 mt-2 mb-1 px-4 py-3 rounded-2xl bg-muted/60 border border-border/50 flex items-center gap-3">
-          <span className="text-base">{killedReason === "replaced" ? "🌀" : "🌚"}</span>
+          <span className="text-base">
+            {killedReason === "replaced" ? "🌀" : killedReason === "inactive" ? "⏱" : "🌚"}
+          </span>
           <p className="text-xs text-muted-foreground flex-1">
             {killedReason === "replaced"
               ? "Someone else joined. This session ended."
               : killedReason === "timer"
                 ? "Time's up. Session closed."
-                : "Session ended."}
+                : killedReason === "inactive"
+                  ? "Session closed due to admin inactivity."
+                  : "Session ended."}
           </p>
           <button onClick={() => setShowEnded(false)} className="text-muted-foreground/40 hover:text-muted-foreground text-sm">×</button>
         </div>
