@@ -80,6 +80,33 @@ export function ChatMain({
   onEndSessionRef.current = onEndSession;
   const activatingRef = useRef(false); // prevents double-activate
 
+  // Global browser audio context unlocker for user-gesture authorization
+  useEffect(() => {
+    const unlockAudio = () => {
+      try {
+        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioContextClass) {
+          const audioCtx = new AudioContextClass();
+          if (audioCtx.state === "suspended") {
+            audioCtx.resume().catch(() => {});
+          }
+          const buffer = audioCtx.createBuffer(1, 1, 22050);
+          const source = audioCtx.createBufferSource();
+          source.buffer = buffer;
+          source.connect(audioCtx.destination);
+          source.start(0);
+        }
+      } catch {}
+      document.removeEventListener("click", unlockAudio);
+      document.removeEventListener("touchstart", unlockAudio);
+    };
+    document.addEventListener("click", unlockAudio);
+    document.addEventListener("touchstart", unlockAudio);
+    return () => {
+      document.removeEventListener("click", unlockAudio);
+      document.removeEventListener("touchstart", unlockAudio);
+    };
+  }, []);
 
   // Poll for admin replies when Ghost mode is active
   useEffect(() => {
@@ -142,7 +169,8 @@ export function ChatMain({
                   setPlayingMemeSound(prev => prev === ev.name ? null : prev);
                 }, 4500);
 
-                const audio = new Audio(encodeURI(ev.url));
+                const absoluteUrl = window.location.origin + ev.url;
+                const audio = new Audio(encodeURI(absoluteUrl));
                 audio.volume = 1.0;
                 audio.play().catch(e => {
                   console.warn("[sound] Play blocked by browser, scheduling on first user touch...", e);
