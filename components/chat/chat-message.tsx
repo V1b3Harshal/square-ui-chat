@@ -43,6 +43,11 @@ function AudioPlayer({ url, isUser, onEnded }: { url: string; isUser: boolean; o
     };
     const onWaiting = () => setLoading(true);
     const onPlaying = () => setLoading(false);
+
+    if (el.readyState >= 1) {
+      onReady();
+    }
+
     el.addEventListener("loadedmetadata", onReady);
     el.addEventListener("canplay", onReady);
     el.addEventListener("ended", onEnd);
@@ -56,7 +61,7 @@ function AudioPlayer({ url, isUser, onEnded }: { url: string; isUser: boolean; o
       el.removeEventListener("playing", onPlaying);
       cancelAnimationFrame(rafRef.current);
     };
-  }, [onEnded]);
+  }, [url, onEnded]);
 
   const tick = useCallback(() => {
     const el = audioRef.current;
@@ -89,7 +94,7 @@ function AudioPlayer({ url, isUser, onEnded }: { url: string; isUser: boolean; o
 
   return (
     <div className={cn("flex items-center gap-2.5 min-w-[190px]", isUser ? "text-chat-sent-fg" : "text-chat-received-fg")}>
-      <audio ref={audioRef} src={url} preload="metadata" crossOrigin="anonymous" />
+      <audio ref={audioRef} src={url} preload="metadata" />
       <button
         onClick={toggle}
         disabled={!ready}
