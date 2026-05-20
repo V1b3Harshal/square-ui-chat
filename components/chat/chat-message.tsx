@@ -436,11 +436,11 @@ export function ChatMessage({
           {message.isSticker && message.imageUrl && (
             <div 
               onClick={() => onStickerClick?.(message.imageUrl!)}
-              className="relative min-w-[90px] min-h-[90px] max-w-[120px] max-h-[120px] select-none cursor-pointer group/sticker flex items-center justify-center"
+              className="relative min-w-[130px] min-h-[130px] max-w-[170px] max-h-[170px] select-none cursor-pointer group/sticker flex items-center justify-center"
               title="Click to view pack"
             >
               {!stickerLoaded && (
-                <div className="absolute inset-0 flex items-center justify-center bg-muted/20 dark:bg-muted/10 rounded-2xl border border-border/20 shadow-inner animate-pulse size-full min-w-[90px] min-h-[90px]">
+                <div className="absolute inset-0 flex items-center justify-center bg-muted/20 dark:bg-muted/10 rounded-2xl border border-border/20 shadow-inner animate-pulse size-full min-w-[130px] min-h-[130px]">
                   <span className="text-[10px] text-muted-foreground/60 font-bold tracking-widest uppercase animate-pulse select-none">
                     ⌛
                   </span>
@@ -463,26 +463,6 @@ export function ChatMessage({
                   onLoad={() => setStickerLoaded(true)}
                   className={cn("w-full h-full object-contain animate-in fade-in duration-200", !stickerLoaded && "opacity-0 absolute")} 
                 />
-              )}
-              {(message.reaction || message.aiReaction) && (
-                <div className="absolute bottom-1 right-1 z-30 flex items-center gap-1 select-none animate-in zoom-in-75 duration-150">
-                  {message.reaction && (
-                    <span
-                      className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-primary/15 dark:bg-primary/20 border border-primary/35 shadow-sm text-[11px] leading-none"
-                      title="Your reaction"
-                    >
-                      {message.reaction}
-                    </span>
-                  )}
-                  {message.aiReaction && (
-                    <span
-                      className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-muted dark:bg-[#2c3d4e] border border-border/70 dark:border-input/40 shadow-sm text-[11px] leading-none"
-                      title="Hprime reaction"
-                    >
-                      {message.aiReaction}
-                    </span>
-                  )}
-                </div>
               )}
             </div>
           )}
