@@ -1019,6 +1019,7 @@ export function ChatConversationView({
                         if (onSendSticker) {
                           onSendSticker(st.file_id, st.rawUrl, replyingTo || undefined);
                         }
+                        trackRecentSticker(st.file_id, st.rawUrl, st.imageUrl, st.is_video);
                         setReplyingTo(null);
                       }}
                       className="size-16 p-1 hover:bg-accent rounded-lg transition-colors flex items-center justify-center select-none"

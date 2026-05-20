@@ -39,7 +39,7 @@ export async function GET() {
 
     for (const packName of packs) {
       // Check cache first
-      const cached = await redis.get<string>(`ghost:stickerset:${packName}`);
+      const cached = await redis.get<string>(`ghost:stickerset_v2:${packName}`);
       if (cached) {
         try {
           sets.push(typeof cached === "string" ? JSON.parse(cached) : cached);
@@ -73,14 +73,14 @@ export async function GET() {
               emoji: s.emoji || "",
               is_video: s.is_video || false,
               is_animated: s.is_animated || false,
-              imageUrl: `/api/sticker-image?fileId=${thumbId}`,
-              rawUrl: `/api/sticker-image?fileId=${s.file_id}`,
+              imageUrl: `/api/sticker-image?fileId=${thumbId}${s.is_video ? "&ext=.webm" : ""}`,
+              rawUrl: `/api/sticker-image?fileId=${s.file_id}${s.is_video ? "&ext=.webm" : ""}`,
             };
           }),
         };
 
         // Cache for 24 hours
-        await redis.set(`ghost:stickerset:${packName}`, JSON.stringify(mappedSet), { ex: 86400 });
+        await redis.set(`ghost:stickerset_v2:${packName}`, JSON.stringify(mappedSet), { ex: 86400 });
         sets.push(mappedSet);
       }
     }
