@@ -287,6 +287,22 @@ export function ChatMain({
 
   const handleInitiateCall = async (type: "audio" | "video") => {
     if (!sessionId) return;
+    
+    // Request browser camera/mic permissions BEFORE signaling/ringing
+    try {
+      const constraints = type === "video" 
+        ? { audio: true, video: true } 
+        : { audio: true };
+      
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      // Immediately stop the temporary stream tracks to avoid keeping the camera/mic light on until answered
+      stream.getTracks().forEach(track => track.stop());
+    } catch (permissionErr) {
+      console.warn("Call initiation permission denied by user:", permissionErr);
+      alert("Permission Denied: GhostChat needs microphone and camera permissions to initiate call connections. Please grant permissions in your browser and try again.");
+      return;
+    }
+
     try {
       const res = await fetch("/api/call/status", {
         method: "POST",

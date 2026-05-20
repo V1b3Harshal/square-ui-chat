@@ -122,8 +122,8 @@ export default function CallRoomPage({ params }: PageProps) {
   }
 
   return (
-    <main className="flex flex-col h-screen bg-slate-950 text-white overflow-hidden p-4 md:p-8">
-      <div className="flex-1 max-w-6xl w-full mx-auto flex flex-col justify-center min-h-0">
+    <main className="flex flex-col h-screen bg-slate-950 text-white overflow-hidden p-0 md:p-8">
+      <div className="flex-1 max-w-6xl w-full mx-auto flex flex-col justify-center min-h-0 h-full">
         <CallConference 
           roomName={roomName}
           token={token}

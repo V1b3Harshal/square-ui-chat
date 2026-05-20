@@ -100,6 +100,19 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
   const handleAnswer = async () => {
     AudioSynth.stopRinging();
     try {
+      const constraints = callType === "video" 
+        ? { audio: true, video: true } 
+        : { audio: true };
+      
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      stream.getTracks().forEach(track => track.stop());
+    } catch (permissionErr) {
+      console.warn("Call acceptance permission denied:", permissionErr);
+      alert("Permission Denied: GhostChat needs microphone and camera permissions to connect the call. Please grant permissions and try again.");
+      return;
+    }
+
+    try {
       const res = await fetch("/api/call/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -161,8 +174,8 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-all duration-300 animate-in fade-in">
-      <div className="w-full max-w-xl bg-slate-900 border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col relative aspect-video min-h-[360px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm transition-all duration-300 animate-in fade-in">
+      <div className="w-full h-full sm:h-auto sm:aspect-video sm:rounded-2xl sm:border border-none rounded-none bg-slate-950 sm:bg-slate-900 border-white/10 shadow-2xl overflow-hidden flex flex-col relative min-h-[100dvh] sm:min-h-[360px] sm:max-w-xl">
         
         {/* RENDER INCOMING CALL STATE (INBOUND RINGING) */}
         {callStatus === "ringing" && callInitiatedBy === "admin" && (

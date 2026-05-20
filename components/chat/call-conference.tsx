@@ -193,13 +193,12 @@ export function CallConference({
         facingMode: "user",
       },
       publishDefaults: {
-        simulcast: true,
+        simulcast: false, // Disabling simulcast for 1-to-1 calls ensures direct, ultra high-definition video feeds without downscaling compression
         videoCodec: "h264", // H.264 uses hardware acceleration, delivering fluid 60fps and low CPU/battery consumption
-        videoSimulcastLayers: [
-          new VideoPreset(640, 360, 600000, 30),
-          new VideoPreset(1280, 720, 2500000, 60),
-          new VideoPreset(1920, 1080, 4500000, 60),
-        ],
+        videoEncoding: {
+          maxBitrate: 6000000, // 6 Mbps for extremely crisp, Discord-like high-fidelity video streams
+          maxFramerate: 60,
+        },
         // Prioritize smooth audio over video during bandwidth drops
         dtx: true,        // Discontinuous transmission — saves bandwidth when not speaking
         red: true,        // Redundant encoding — protects audio against packet loss
@@ -536,7 +535,7 @@ export function CallConference({
   }
 
   return (
-    <div className={`relative flex flex-col h-full w-full ${isFullScreen ? "min-h-[480px] md:min-h-[600px]" : ""} bg-slate-950 text-white rounded-2xl overflow-hidden shadow-2xl border border-white/10`}>
+    <div className={`relative flex flex-col h-full w-full ${isFullScreen ? "min-h-[480px] md:min-h-[600px]" : ""} bg-slate-950 text-white sm:rounded-2xl rounded-none overflow-hidden shadow-2xl sm:border border-none border-white/10`}>
       {/* ── Render remote audio tracks only (excludes local mic playback to prevent feedback/choppiness) ── */}
       {audioTracks
         .filter(tInfo => tInfo.participantIdentity !== identity)
