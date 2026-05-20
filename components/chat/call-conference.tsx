@@ -59,6 +59,7 @@ export function CallConference({
 }: CallConferenceProps) {
   const [room, setRoom] = useState<Room | null>(null);
   const [connecting, setConnecting] = useState(true);
+  const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Tracks states
@@ -152,13 +153,39 @@ export function CallConference({
     const r = new Room({
       adaptiveStream: true,
       dynacast: true,
+      // Audio optimization: echo cancellation, noise suppression, auto gain
+      audioCaptureDefaults: {
+        autoGainControl: true,
+        echoCancellation: true,
+        noiseSuppression: true,
+      },
+      // Video capture: 480p is much more resilient on choppy connections than 720p
       videoCaptureDefaults: {
-        resolution: VideoPresets.h720.resolution,
+        resolution: VideoPresets.h360.resolution,
+        facingMode: "user",
       },
       publishDefaults: {
         simulcast: true,
         videoCodec: "vp8",
-      }
+        // Cap video bitrate for stability on poor connections
+        videoSimulcastLayers: [
+          VideoPresets.h180,
+          VideoPresets.h360,
+        ],
+        // Prioritize smooth audio over video during bandwidth drops
+        dtx: true,        // Discontinuous transmission — saves bandwidth when not speaking
+        red: true,        // Redundant encoding — protects audio against packet loss
+        stopMicTrackOnMute: false,
+      },
+      // Reconnect automatically on network hiccups instead of dropping
+      reconnectPolicy: {
+        nextRetryDelayInMs: (context: { retryCount: number }) => {
+          if (context.retryCount > 7) return null; // give up after 7 retries
+          // Exponential backoff: 300ms, 600ms, 1200ms, 2400ms...
+          return Math.min(300 * Math.pow(2, context.retryCount), 8000);
+        },
+      },
+      disconnectOnPageLeave: true,
     });
 
     setRoom(r);
@@ -272,7 +299,21 @@ export function CallConference({
       setActiveSpeakers(speakers.map(s => s.identity));
     });
 
+    // Network resilience: show reconnecting state instead of dropping
+    r.on(RoomEvent.Reconnecting, () => {
+      console.log("[LiveKit] Reconnecting...");
+      setReconnecting(true);
+    });
+
+    r.on(RoomEvent.Reconnected, () => {
+      console.log("[LiveKit] Reconnected successfully");
+      setReconnecting(false);
+      updateTracks();
+      updateRemoteParticipants();
+    });
+
     r.on(RoomEvent.Disconnected, () => {
+      setReconnecting(false);
       // Only fire onDisconnect if the disconnect was user-initiated (hangup button)
       // not from cleanup/re-render
       if (disconnectInitiatedRef.current) {
@@ -462,6 +503,14 @@ export function CallConference({
           <span className="text-xs text-slate-300 font-mono">{formatDuration(callDuration)}</span>
         </div>
       </div>
+
+      {/* ── Reconnecting Banner ── */}
+      {reconnecting && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 bg-amber-500/90 backdrop-blur-md px-4 py-2 rounded-full flex items-center gap-2 shadow-lg animate-pulse">
+          <Loader2 className="w-4 h-4 text-white animate-spin" />
+          <span className="text-xs font-semibold text-white">Reconnecting...</span>
+        </div>
+      )}
 
       {/* ── Grid Container for Video Feeds ── */}
       <div className="flex-1 relative flex items-center justify-center overflow-hidden">
