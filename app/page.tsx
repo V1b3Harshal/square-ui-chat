@@ -49,13 +49,48 @@ export default function ChatPage() {
     window.location.reload(); // Refresh app when session ends
   }, []);
 
+  // Visual viewport resize handler to completely prevent keyboard viewport scrolling bugs on iOS/Android
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.visualViewport) return;
+
+    const handleResize = () => {
+      const vv = window.visualViewport;
+      if (!vv) return;
+      
+      // Update custom CSS variable directly
+      const height = vv.height;
+      document.documentElement.style.setProperty("--visual-height", `${height}px`);
+      
+      // Force window scroll back to 0 to prevent the keyboard from pushing the page layout off-screen
+      window.scrollTo(0, 0);
+    };
+
+    window.visualViewport.addEventListener("resize", handleResize);
+    window.visualViewport.addEventListener("scroll", handleResize);
+    handleResize();
+
+    // Re-verify scroll position after 100ms when keyboard is sliding
+    const fallbackTimer = setInterval(() => {
+      window.scrollTo(0, 0);
+    }, 500);
+
+    return () => {
+      window.visualViewport?.removeEventListener("resize", handleResize);
+      window.visualViewport?.removeEventListener("scroll", handleResize);
+      clearInterval(fallbackTimer);
+    };
+  }, []);
+
   const handleOnboardingComplete = (name: string) => {
     setUserName(name);
     setShowOnboarding(false);
   };
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-background">
+    <div 
+      className="fixed inset-0 flex flex-col overflow-hidden bg-background"
+      style={{ height: "var(--visual-height, 100vh)" }}
+    >
       {showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
       
       <div className="flex flex-1 overflow-hidden">
