@@ -581,7 +581,7 @@ export function ChatConversationView({
         <div
           className="absolute inset-0 pointer-events-none opacity-[0.06] invert bg-repeat mix-blend-multiply dark:mix-blend-screen dark:opacity-[0.18] dark:invert-0 z-0"
           style={{
-            backgroundImage: "url('/bg-chat-tile-dark.png')",
+            backgroundImage: "url('/bg-chat-tile-dark.png?v=3')",
             backgroundSize: "840px",
           }}
         />
