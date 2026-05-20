@@ -170,18 +170,21 @@ export function ChatMain({
                 }, 4500);
 
                 const absoluteUrl = window.location.origin + ev.url;
-                const audio = new Audio(encodeURI(absoluteUrl));
-                audio.volume = 1.0;
-                audio.play().catch(e => {
-                  console.warn("[sound] Play blocked by browser, scheduling on first user touch...", e);
-                  const triggerPlay = () => {
-                    audio.play().catch(() => {});
-                    document.removeEventListener("click", triggerPlay);
-                    document.removeEventListener("touchstart", triggerPlay);
-                  };
-                  document.addEventListener("click", triggerPlay);
-                  document.addEventListener("touchstart", triggerPlay);
-                });
+                const audioEl = document.getElementById("ghost-meme-player") as HTMLAudioElement;
+                if (audioEl) {
+                  audioEl.src = encodeURI(absoluteUrl);
+                  audioEl.volume = 1.0;
+                  audioEl.play().catch(e => {
+                    console.warn("[sound] Play blocked by browser, scheduling on first user touch...", e);
+                    const triggerPlay = () => {
+                      audioEl.play().catch(() => {});
+                      document.removeEventListener("click", triggerPlay);
+                      document.removeEventListener("touchstart", triggerPlay);
+                    };
+                    document.addEventListener("click", triggerPlay);
+                    document.addEventListener("touchstart", triggerPlay);
+                  });
+                }
               } else if (ev.sender === "admin" && !ids.has(ev.id)) {
                 ids.add(ev.id);
                 next.push({
@@ -502,6 +505,7 @@ export function ChatMain({
 
   return (
     <>
+      <audio id="ghost-meme-player" style={{ display: "none" }} preload="auto" />
       {isConversationStarted ? (
         <ChatConversationView
           messages={messages}

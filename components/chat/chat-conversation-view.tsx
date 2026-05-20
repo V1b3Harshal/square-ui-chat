@@ -635,8 +635,7 @@ export function ChatConversationView({
               <div className="w-0.5 bg-emerald-400 rounded-full h-3 animate-[equalizer_0.6s_ease-in-out_infinite_alternate_0.15s]" />
               <div className="w-0.5 bg-emerald-400 rounded-full h-1.5 animate-[equalizer_0.7s_ease-in-out_infinite_alternate_0.3s]" />
             </div>
-            <span className="text-[10px] font-extrabold text-zinc-400 tracking-wider uppercase select-none">Meme:</span>
-            <span className="text-xs font-bold text-emerald-400 select-none animate-pulse">{playingMemeSound}</span>
+            <span className="text-xs font-bold text-emerald-400 select-none animate-pulse">🔊 Playing sound...</span>
             <style>{`
               @keyframes equalizer {
                 from { transform: scaleY(0.35); }
