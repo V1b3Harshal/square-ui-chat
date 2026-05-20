@@ -100,6 +100,9 @@ export function CallConference({
   // Swap video feed (true = local is fullscreen, remote is PiP; false = remote is fullscreen, local is PiP)
   const [isSwapped, setIsSwapped] = useState(false);
 
+  // Audio Playback Autoplay Policy state
+  const [audioPlaybackAllowed, setAudioPlaybackAllowed] = useState(true);
+
   // Fetch devices on mount + listen for device changes (headphones/bluetooth plug/unplug)
   useEffect(() => {
     async function loadDevices() {
@@ -333,6 +336,25 @@ export function CallConference({
       setActiveSpeakers(speakers.map(s => s.identity));
     });
 
+    r.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+      console.log("[LiveKit] Audio playback status changed. Can play:", r.canPlaybackAudio);
+      setAudioPlaybackAllowed(r.canPlaybackAudio);
+    });
+
+    r.on(RoomEvent.TrackSubscriptionFailed, (trackSid, participant, reason) => {
+      console.error(`[LiveKit] Track subscription failed for ${trackSid} of participant ${participant.identity}:`, reason);
+    });
+
+    r.on(RoomEvent.TrackMuted, (pub, participant) => {
+      console.log(`[LiveKit] Track muted: ${pub.trackSid} for participant ${participant.identity}`);
+      updateTracks();
+    });
+
+    r.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+      console.log(`[LiveKit] Track unmuted: ${pub.trackSid} for participant ${participant.identity}`);
+      updateTracks();
+    });
+
     // Network resilience: show reconnecting state instead of dropping
     r.on(RoomEvent.Reconnecting, () => {
       console.log("[LiveKit] Reconnecting...");
@@ -405,6 +427,35 @@ export function CallConference({
       r.disconnect();
     };
   }, [token, roomName, devicesLoaded]);
+
+  // Global click/touch listener to unlock browser autoplay restriction for audio
+  useEffect(() => {
+    if (!room) return;
+
+    const handleUnlockAudio = async () => {
+      if (!room.canPlaybackAudio) {
+        console.log("[Audio Autoplay] Trying to unlock audio playback via user gesture...");
+        try {
+          await room.startAudio();
+          console.log("[Audio Autoplay] Successfully unlocked audio playback!");
+          setAudioPlaybackAllowed(true);
+        } catch (err) {
+          console.error("[Audio Autoplay] Failed to start audio context:", err);
+        }
+      }
+    };
+
+    window.addEventListener("click", handleUnlockAudio);
+    window.addEventListener("touchstart", handleUnlockAudio);
+
+    // Initial check
+    setAudioPlaybackAllowed(room.canPlaybackAudio);
+
+    return () => {
+      window.removeEventListener("click", handleUnlockAudio);
+      window.removeEventListener("touchstart", handleUnlockAudio);
+    };
+  }, [room]);
 
   // Handle local track triggers
   const handleToggleMic = async () => {
@@ -546,6 +597,32 @@ export function CallConference({
             sinkId={selectedSpeaker}
           />
         ))}
+
+      {/* ── Autoplay Audio Warning Overlay ── */}
+      {!audioPlaybackAllowed && (
+        <div 
+          onClick={async (e) => {
+            e.stopPropagation();
+            if (room) {
+              try {
+                await room.startAudio();
+                setAudioPlaybackAllowed(true);
+              } catch (err) {
+                console.error("[Audio Autoplay click] Failed to start audio context:", err);
+              }
+            }
+          }}
+          className="absolute top-16 left-1/2 -translate-x-1/2 z-40 bg-rose-600/90 hover:bg-rose-500 active:scale-95 transition-all backdrop-blur-md px-4 py-2.5 rounded-2xl flex items-center gap-3 shadow-lg border border-rose-500/20 cursor-pointer max-w-sm pointer-events-auto select-none"
+        >
+          <div className="w-8 h-8 rounded-full bg-black/20 flex items-center justify-center animate-pulse shrink-0">
+            <VolumeX className="w-4 h-4 text-white" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-xs font-bold text-white leading-tight">Audio Playback Blocked</span>
+            <span className="text-[10px] text-rose-100 font-medium leading-none mt-0.5">Tap anywhere on the screen to hear sound!</span>
+          </div>
+        </div>
+      )}
 
       {/* ── Top Bar Overlay ── */}
       <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between p-4 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
@@ -892,6 +969,11 @@ function AudioTrackRenderer({ track, sinkId }: { track: RemoteAudioTrack | Local
     const el = ref.current;
     if (!el) return;
     track.attach(el);
+
+    // Force HTML5 Audio element play to trigger audio playout
+    el.play().catch((err: any) => {
+      console.warn("[AudioTrackRenderer] Explicit play() call failed (likely browser autoplay restriction):", err);
+    });
 
     if (sinkId && typeof (el as any).setSinkId === "function") {
       (el as any).setSinkId(sinkId).catch((err: any) => {
