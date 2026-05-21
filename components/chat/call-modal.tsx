@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Phone, PhoneOff, Video, Shield, Loader2 } from "lucide-react";
 import { AudioSynth } from "@/lib/audio-synth";
 import { CallConference } from "./call-conference";
@@ -76,7 +76,7 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
 
   if (!callInfo) return null;
 
-  const handleAnswer = useCallback(async () => {
+  const handleAnswer = async () => {
     AudioSynth.stopRinging();
     try {
       const constraints = callType === "video" ? { audio: true, video: true } : { audio: true };
@@ -95,9 +95,9 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
     } catch (e) {
       console.error(e);
     }
-  }, [callType, sessionId]);
+  };
 
-  const handleDecline = useCallback(async () => {
+  const handleDecline = async () => {
     AudioSynth.stopRinging();
     AudioSynth.playCallEnd();
     try {
@@ -110,9 +110,9 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
       console.error(e);
     }
     onClose();
-  }, [sessionId, onClose]);
+  };
 
-  const handleHangup = useCallback(async () => {
+  const handleHangup = async () => {
     if (hangupSentRef.current) {
       onClose();
       return;
@@ -131,7 +131,7 @@ export function CallModal({ sessionId, callInfo, onClose }: CallModalProps) {
       console.error(e);
     }
     onClose();
-  }, [sessionId, onClose]);
+  };
 
   /* ─── Fullscreen container identical for both users ─── */
   return (
