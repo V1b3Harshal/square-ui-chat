@@ -181,8 +181,10 @@ export function CallConference({
       : livekitUrl;
 
     const r = new Room({
-      adaptiveStream: true,
-      dynacast: true,
+      adaptiveStream: {
+        pixelDensity: "screen", // Accounts for devicePixelRatio on Retina/High-DPI smart screens so the stream is incredibly sharp
+      },
+      dynacast: false, // Prevent aggressive downscaling of quality based on layout tile size to preserve ultimate crispness
       // Audio optimization: echo cancellation, noise suppression, auto gain
       audioCaptureDefaults: {
         autoGainControl: true,
@@ -196,10 +198,18 @@ export function CallConference({
         facingMode: "user",
       },
       publishDefaults: {
-        simulcast: false, // Disabling simulcast for 1-to-1 calls ensures direct, ultra high-definition video feeds without downscaling compression
-        videoCodec: "h264", // H.264 uses hardware acceleration, delivering fluid 60fps and low CPU/battery consumption
+        simulcast: true, // Force the hardware to maintain premium streams simultaneously
+        videoSimulcastLayers: [
+          VideoPresets.h1080, // Crisp tier: 1920x1080
+          VideoPresets.h720,  // Fluid fallback tier: 1280x720
+        ],
+        videoCodec: "vp9", // Force modern high-performance VP9 codec for ultra-sharp details at high bitrates
         videoEncoding: {
           maxBitrate: 6000000, // 6 Mbps for extremely crisp, Discord-like high-fidelity video streams
+          maxFramerate: 60,   // Fixed high-fluidity 60 FPS target
+        },
+        screenShareEncoding: {
+          maxBitrate: 8000000, // Crisp document and UI sharing
           maxFramerate: 60,
         },
         // Prioritize smooth audio over video during bandwidth drops
