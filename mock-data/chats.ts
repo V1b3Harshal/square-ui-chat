@@ -1,8 +1,18 @@
 export interface Message {
+  payload?: any;
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
+  imageUrl?: string;
+  audioUrl?: string;
+  videoUrl?: string;
+  type?: string;
+  viewOnce?: boolean;
+  isOpened?: boolean;
+  isDeleted?: boolean;
+  isAdminVisibleDeleted?: boolean;
+  isAdminVisibleExpired?: boolean;
 }
 
 export interface Chat {

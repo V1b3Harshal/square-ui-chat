@@ -1,104 +1,52 @@
-import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
-import { cn } from "@/lib/utils";
-import {
-  ZapIcon,
-  MessageCircleDashedIcon,
-  WandSparklesIcon,
-  BoxIcon,
-  Github,
-} from "lucide-react";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { ChatInputBox } from "./chat-input-box";
-
-const chatModes = [
-  { id: "fast", label: "Fast", icon: ZapIcon },
-  { id: "in-depth", label: "In-depth", icon: MessageCircleDashedIcon },
-  { id: "magic", label: "Magic AI", icon: WandSparklesIcon, pro: true },
-  { id: "holistic", label: "Holistic", icon: BoxIcon },
-];
+import { MessageSquare, Shield, Compass } from "lucide-react";
 
 interface ChatWelcomeScreenProps {
-  message: string;
-  onMessageChange: (value: string) => void;
-  onSend: () => void;
-  selectedMode: string;
-  onModeChange: (modeId: string) => void;
-  selectedModel: string;
-  onModelChange: (modelId: string) => void;
-  imageUrl?: string | null;
-  onImageChange?: (url: string | null) => void;
+  username?: string;
 }
 
-export function ChatWelcomeScreen({
-  message,
-  onMessageChange,
-  onSend,
-  selectedMode,
-  onModeChange,
-  selectedModel,
-  onModelChange,
-  imageUrl,
-  onImageChange,
-}: ChatWelcomeScreenProps) {
+export function ChatWelcomeScreen({ username = "User" }: ChatWelcomeScreenProps) {
   return (
-    <div className="flex h-full flex-col items-center justify-center px-4 md:px-8 relative">
-      <div className="w-full max-w-[640px] space-y-9 -mt-12">
+    <div className="flex h-full flex-col items-center justify-center px-4 md:px-8 relative bg-transparent select-none">
+      <div className="w-full max-w-[480px] text-center space-y-8 -mt-8 animate-in fade-in duration-300">
+        
+        {/* Animated pulsing logo */}
         <div className="flex justify-center">
-          <div className="flex items-center justify-center size-8 rounded-full">
-            <Logo className="size-20" />
+          <div className="flex items-center justify-center p-5 rounded-full bg-primary/5 border border-primary/10 shadow-[0_0_50px_rgba(var(--primary),0.05)]">
+            <Logo className="size-16 text-primary animate-pulse" />
           </div>
         </div>
 
-        <div className="space-y-4 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Hey! I&apos;m Hprime AI
+        {/* Welcome Messages */}
+        <div className="space-y-3">
+          <h1 className="text-xl font-bold tracking-tight text-foreground">
+            Welcome to Hprime Messenger
           </h1>
-          <p className="text-2xl text-foreground">
-            Tell me everything you need
+          <p className="text-xs text-muted-foreground leading-relaxed max-w-sm mx-auto">
+            A secure, private messaging space. Search for users by their handles, exchange voice notes, files, or initiate end-to-end encrypted video calls.
           </p>
         </div>
 
-        <ChatInputBox
-          message={message}
-          onMessageChange={onMessageChange}
-          onSend={onSend}
-          selectedModel={selectedModel}
-          onModelChange={onModelChange}
-          showTools={true}
-          imageUrl={imageUrl}
-          onImageChange={onImageChange}
-          selectedMode={selectedMode}
-          onModeChange={onModeChange}
-        />
-
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {chatModes.map((mode) => (
-            <Button
-              key={mode.id}
-              variant={selectedMode === mode.id ? "secondary" : "ghost"}
-              className={cn("gap-2", selectedMode === mode.id && "bg-accent")}
-              onClick={() => onModeChange(mode.id)}
-              onMouseDown={(e) => e.preventDefault()}
-            >
-              <mode.icon className="size-4" />
-              <span>{mode.label}</span>
-              {mode.pro && (
-                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium">
-                  Pro
-                </span>
-              )}
-            </Button>
-          ))}
+        {/* Feature Highlights Grid */}
+        <div className="grid grid-cols-2 gap-4 text-left max-w-sm mx-auto pt-2">
+          <div className="p-3.5 rounded-xl border border-border bg-card shadow-sm space-y-1.5">
+            <Shield className="size-4.5 text-primary" />
+            <h3 className="text-xs font-bold text-foreground">Passphrase Security</h3>
+            <p className="text-[10px] text-muted-foreground leading-relaxed">No emails or passwords. Your account is secured via your private 3-word phrase.</p>
+          </div>
+          
+          <div className="p-3.5 rounded-xl border border-border bg-card shadow-sm space-y-1.5">
+            <Compass className="size-4.5 text-primary" />
+            <h3 className="text-xs font-bold text-foreground">Explore Chats</h3>
+            <p className="text-[10px] text-muted-foreground leading-relaxed">Search by name or username to add contacts and start conversations instantly.</p>
+          </div>
         </div>
-      </div>
 
-      <div className="absolute bottom-6 text-center hide-on-short-viewport">
-        <p className="text-sm text-muted-foreground">
-          Hprime AI can make mistakes. Check important info.
-        </p>
+        <div className="flex items-center gap-1.5 justify-center text-[10px] text-muted-foreground/80 font-semibold uppercase tracking-wider bg-primary/5 border border-primary/15 max-w-xs mx-auto py-1 px-3 rounded-full">
+          <MessageSquare className="size-3.5" /> Select a chat to start messaging
+        </div>
+
       </div>
     </div>
   );
 }
-

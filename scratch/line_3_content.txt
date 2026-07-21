@@ -1,0 +1,439 @@
+Created At: 2026-07-01T16:04:57Z
+Completed At: 2026-07-01T16:04:58Z
+File Path: `file:///C:/Users/Administrator/Desktop/HprimeProject/square-ui-chat/scratch/apply_full_blocking.js`
+Total Lines: 431
+Total Bytes: 17192
+Showing lines 1 to 431
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+1: const fs = require('fs');
+2: const path = require('path');
+3: 
+4: const viewPath = 'c:\\Users\\Administrator\\Desktop\\HprimeProject\\square-ui-chat\\components\\chat\\chat-conversation-view.tsx';
+5: let content = fs.readFileSync(viewPath, 'utf8').replace(/\r\n/g, '\n');
+6: 
+7: // 1. Update lucide-react imports to add UserPlus and UserMinus
+8: content = content.replace(
+9:   `MoreVertical, Bell, BellOff, Ban, UserCheck`,
+10:   `MoreVertical, Bell, BellOff, Ban, UserCheck, UserPlus, UserMinus`
+11: );
+12: 
+13: // 2. Add sessionToken to Props interface
+14: content = content.replace(
+15:   `  currentUser: any;\n  onDeleteChat?: () => void;`,
+16:   `  currentUser: any;\n  onDeleteChat?: () => void;\n  sessionToken?: string | null;`
+17: );
+18: 
+19: // Destructure sessionToken
+20: content = content.replace(
+21:   `  currentUser,\n  onDeleteChat,\n  onViewProfile\n}: ChatConversationViewProps)`,
+22:   `  currentUser,\n  onDeleteChat,\n  onViewProfile,\n  sessionToken\n}: ChatConversationViewProps)`
+23: );
+24: 
+25: // 3. Replace the block checking state and effects block
+26: const targetStatesCode = `  // Persisted block/mute states per recipient
+27:   const [isMuted, setIsMuted] = useState(false);
+28:   const [isBlocked, setIsBlocked] = useState(false);
+29:   const [showActionMenu, setShowActionMenu] = useState(false);
+30: 
+31:   useEffect(() => {
+32:     if (!recipient?.id) return;
+33:     try {
+34:       const mutedKey = 'muted_users';
+35:       const mutedStr = localStorage.getItem(mutedKey);
+36:       const mutedList = mutedStr ? JSON.parse(mutedStr) : [];
+37:       setIsMuted(mutedList.includes(recipient.id));
+38:     } catch (e) {
+39:       console.error(e);
+40:     }
+41:     try {
+42:       const blockedKey = 'blocked_users';
+43:       const blockedStr = localStorage.getItem(blockedKey);
+44:       const blockedList = blockedStr ? JSON.parse(blockedStr) : [];
+45:       setIsBlocked(blockedList.includes(recipient.id));
+46:     } catch (e) {
+47:       console.error(e);
+48:     }
+49:   }, [recipient?.id]);
+50: 
+51:   const handleToggleMute = () => {
+52:     try {
+53:       const mutedKey = 'muted_users';
+54:       const mutedStr = localStorage.getItem(mutedKey);
+55:       const mutedList = mutedStr ? JSON.parse(mutedStr) : [];
+56:       let updatedList = [];
+57:       if (isMuted) {
+58:         updatedList = mutedList.filter((id: string) => id !== recipient.id);
+59:         setIsMuted(false);
+60:       } else {
+61:         updatedList = [...mutedList, recipient.id];
+62:         setIsMuted(true);
+63:       }
+64:       localStorage.setItem(mutedKey, JSON.stringify(updatedList));
+65:       setShowActionMenu(false);
+66:     } catch (e) {
+67:       console.error(e);
+68:     }
+69:   };
+70: 
+71:   const handleToggleBlock = () => {
+72:     try {
+73:       const blockedKey = 'blocked_users';
+74:       const blockedStr = localStorage.getItem(blockedKey);
+75:       const blockedList = blockedStr ? JSON.parse(blockedStr) : [];
+76:       let updatedList = [];
+77:       if (isBlocked) {
+78:         updatedList = blockedList.filter((id: string) => id !== recipient.id);
+79:         setIsBlocked(false);
+80:       } else {
+81:         updatedList = [...blockedList, recipient.id];
+82:         setIsBlocked(true);
+83:       }
+84:       localStorage.setItem(blockedKey, JSON.stringify(updatedList));
+85:       setShowActionMenu(false);
+86:     } catch (e) {
+87:       console.error(e);
+88:     }
+89:   };`;
+90: 
+91: const replacementStatesCode = `  // Persisted block/mute/contacts states
+92:   const [isMuted, setIsMuted] = useState(false);
+93:   const [isBlocked, setIsBlocked] = useState(false);
+94:   const [isBlockedByRecipient, setIsBlockedByRecipient] = useState(false);
+95:   const [isContact, setIsContact] = useState(false);
+96:   const [showActionMenu, setShowActionMenu] = useState(false);
+97: 
+98:   // Synchronize contacts and blocks lists from DB
+99:   const loadRelationStates = async () => {
+100:     if (!recipient?.id || !sessionToken) return;
+101:     try {
+102:       // 1. Fetch Blocks
+103:       const blockRes = await fetch("/api/blocks", {
+104:         headers: { Authorization: \`Bearer \${sessionToken}\` }
+105:       });
+106:       if (blockRes.ok) {
+107:         const blockData = await blockRes.json();
+108:         setIsBlocked((blockData.blockedIds || []).includes(recipient.id));
+109:         setIsBlockedByRecipient((blockData.blockerIds || []).includes(recipient.id));
+110:       }
+111:       
+112:       // 2. Fetch Contacts
+113:       const contactRes = await fetch("/api/contacts", {
+114:         headers: { Authorization: \`Bearer \${sessionToken}\` }
+115:       });
+116:       if (contactRes.ok) {
+117:         const contactData = await contactRes.json();
+118:         setIsContact(contactData.some((u: any) => u.id === recipient.id));
+119:       }
+120:     } catch (e) {
+121:       console.error("Failed to load relation states:", e);
+122:     }
+123:   };
+124: 
+125:   useEffect(() => {
+126:     loadRelationStates();
+127:     
+128:     // Load Mute
+129:     if (recipient?.id) {
+130:       try {
+131:         const mutedKey = 'muted_users';
+132:         const mutedStr = localStorage.getItem(mutedKey);
+133:         const mutedList = mutedStr ? JSON.parse(mutedStr) : [];
+134:         setIsMuted(mutedList.includes(recipient.id));
+135:       } catch (e) {
+136:         console.error(e);
+137:       }
+138:     }
+139:   }, [recipient?.id, sessionToken]);
+140: 
+141:   const handleToggleMute = () => {
+142:     try {
+143:       const mutedKey = 'muted_users';
+144:       const mutedStr = localStorage.getItem(mutedKey);
+145:       const mutedList = mutedStr ? JSON.parse(mutedStr) : [];
+146:       let updatedList = [];
+147:       if (isMuted) {
+148:         updatedList = mutedList.filter((id: string) => id !== recipient.id);
+149:         setIsMuted(false);
+150:       } else {
+151:         updatedList = [...mutedList, recipient.id];
+152:         setIsMuted(true);
+153:       }
+154:       localStorage.setItem(mutedKey, JSON.stringify(updatedList));
+155:       setShowActionMenu(false);
+156:     } catch (e) {
+157:       console.error(e);
+158:     }
+159:   };
+160: 
+161:   const handleToggleBlock = async () => {
+162:     if (!recipient?.id || !sessionToken) return;
+163:     try {
+164:       const res = await fetch("/api/blocks", {
+165:         method: "POST",
+166:         headers: {
+167:           "Content-Type": "application/json",
+168:           Authorization: \`Bearer \${sessionToken}\`
+169:         },
+170:         body: JSON.stringify({ targetId: recipient.id })
+171:       });
+172:       if (res.ok) {
+173:         const data = await res.json();
+174:         setIsBlocked(data.blocked);
+175:         setShowActionMenu(false);
+176:       }
+177:     } catch (e) {
+178:       console.error("Toggle block failed:", e);
+179:     }
+180:   };
+181: 
+182:   const handleToggleContact = async () => {
+183:     if (!recipient?.id || !sessionToken) return;
+184:     try {
+185:       if (isContact) {
+186:         const res = await fetch(\`/api/contacts?contactId=\${recipient.id}\`, {
+187:           method: "DELETE",
+188:           headers: { Authorization: \`Bearer \${sessionToken}\` }
+189:         });
+190:         if (res.ok) setIsContact(false);
+191:       } else {
+192:         const res = await fetch("/api/contacts", {
+193:           method: "POST",
+194:           headers: {
+195:             "Content-Type": "application/json",
+196:             Authorization: \`Bearer \${sessionToken}\`
+197:           },
+198:           body: JSON.stringify({ contactId: recipient.id })
+199:         });
+200:         if (res.ok) setIsContact(true);
+201:       }
+202:       setShowActionMenu(false);
+203:     } catch (e) {
+204:       console.error("Toggle contact failed:", e);
+205:     }
+206:   };`;
+207: 
+208: content = content.replace(targetStatesCode, replacementStatesCode);
+209: 
+210: // 4. Update Header Details click behavior to respect desktop and blocker limitations
+211: content = content.replace(
+212:   `            onClick={() => onViewProfile?.(recipient)}`,
+213:   `            onClick={() => {
+214:               if (window.innerWidth < 768 && !isBlockedByRecipient) {
+215:                 onViewProfile?.(recipient);
+216:               }
+217:             }}`
+218: );
+219: 
+220: // Set conditional styles for cursor and hover based on blocker/desktop
+221: content = content.replace(
+222:   `className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer hover:opacity-85 transition-opacity"`,
+223:   `className={cn(
+224:               "flex items-center gap-2.5 min-w-0 flex-1 transition-opacity",
+225:               (window.innerWidth >= 768 || isBlockedByRecipient) ? "cursor-default hover:opacity-100" : "cursor-pointer hover:opacity-85"
+226:             )}`
+227: );
+228: 
+229: // 5. Hide Avatar profile photo and online status if recipient has blocked current user
+230: const targetAvatarBlock = `{recipient.pfpUrl ? (
+231:               <AvatarImage src={recipient.pfpUrl} alt={recipient.name} />
+232:             ) : (`;
+233: 
+234: const replacementAvatarBlock = `{(recipient.pfpUrl && !isBlockedByRecipient) ? (
+235:               <AvatarImage src={recipient.pfpUrl} alt={recipient.name} />
+236:             ) : (`;
+237: 
+238: content = content.replace(targetAvatarBlock, replacementAvatarBlock);
+239: 
+240: // Hide online status
+241: content = content.replace(
+242:   `              {adminLastSeen && Date.now() - adminLastSeen < 30000 && (
+243:                 <span className="size-2 rounded-full bg-emerald-500 shrink-0" />
+244:               )}`,
+245:   `              {adminLastSeen && Date.now() - adminLastSeen < 30000 && !isBlockedByRecipient && (
+246:                 <span className="size-2 rounded-full bg-emerald-500 shrink-0" />
+247:               )}`
+248: );
+249: 
+250: content = content.replace(
+251:   `              {adminLastSeen && Date.now() - adminLastSeen >= 30000
+252:                 ? \`Active \${formatLastSeen(adminLastSeen)}\`
+253:                 : \`@\${recipient.username}\`}`,
+254:   `              {isBlockedByRecipient
+255:                 ? "Offline"
+256:                 : adminLastSeen && Date.now() - adminLastSeen >= 30000
+257:                 ? \`Active \${formatLastSeen(adminLastSeen)}\`
+258:                 : \`@\${recipient.username}\`}`
+259: );
+260: 
+261: // 6. Update Actions Dropdown Menu layout positioning, icons, and items list
+262: const targetActionsDropdown = `            {showActionMenu && (
+263:               <>
+264:                 <div 
+265:                   className="fixed inset-0 z-40 bg-transparent" 
+266:                   onClick={() => setShowActionMenu(false)}
+267:                 />
+268:                 <div className="absolute right-0 mt-10 w-48 rounded-2xl border border-border/20 bg-popover/90 dark:bg-zinc-950/90 backdrop-blur-md p-1.5 shadow-xl z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+269:                   <button
+270:                     onClick={handleToggleMute}
+271:                     className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary rounded-xl text-left transition-colors"
+272:                   >
+273:                     {isMuted ? (
+274:                       <>
+275:                         <BellOff className="size-3.5 text-amber-500 shrink-0" />
+276:                         Unmute Notifications
+277:                       </>
+278:                     ) : (
+279:                       <>
+280:                         <Bell className="size-3.5 text-muted-foreground shrink-0" />
+281:                         Mute Notifications
+282:                       </>
+283:                     )}
+284:                   </button>
+285: 
+286:                   <button
+287:                     onClick={handleToggleBlock}
+288:                     className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary rounded-xl text-left transition-colors"
+289:                   >
+290:                     {isBlocked ? (
+291:                       <>
+292:                         <UserCheck className="size-3.5 text-emerald-500 shrink-0" />
+293:                         Unblock Contact
+294:                       </>
+295:                     ) : (
+296:                       <>
+297:                         <Ban className="size-3.5 text-destructive shrink-0" />
+298:                         Block Contact
+299:                       </>
+300:                     )}
+301:                   </button>
+302: 
+303:                   <div className="h-px bg-border/40 my-1" />
+304: 
+305:                   <button
+306:                     onClick={() => {
+307:                       setShowActionMenu(false);
+308:                       if (onDeleteChat) onDeleteChat();
+309:                     }}
+310:                     className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 rounded-xl text-left transition-colors"
+311:                   >
+312:                     <Trash2 className="size-3.5 shrink-0" />
+313:                     Delete Chat History
+314:                   </button>
+315:                 </div>
+316:               </>
+317:             )}`;
+318: 
+319: const replacementActionsDropdown = `            {showActionMenu && (
+320:               <>
+321:                 <div 
+322:                   className="fixed inset-0 z-40 bg-transparent" 
+323:                   onClick={() => setShowActionMenu(false)}
+324:                 />
+325:                 <div className="absolute right-0 top-full mt-2 w-48 rounded-2xl border border-border/20 bg-popover/90 dark:bg-zinc-950/90 backdrop-blur-md p-1.5 shadow-xl z-50 animate-in fade-in slide-in-from-top-1 duration-155">
+326:                   {/* Contact Toggle */}
+327:                   <button
+328:                     onClick={handleToggleContact}
+329:                     className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-semibold text-foreground hover:bg-secondary rounded-xl text-left transition-colors"
+330:                   >
+331:                     {isContact ? (
+332:                       <>
+333:                         <UserMinus className="size-3.5 text-destructive shrink-0" />
+334:                         Remove Contact
+335:                       </>
+336:                     ) : (
+337:                       <>
+338:                         <UserPlus className="size-3.5 text-emerald-500 shrink-0" />
+339:                         Add Contact
+340:                       </>
+341:                     )}
+342:                   </button>
+343: 
+344:                   {/* Mute Toggle */}
+345:                   <button
+346:                     onClick={handleToggleMute}
+347:                     className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-semibold text-foreground hover:bg-secondary rounded-xl text-left transition-colors"
+348:                   >
+349:                     {isMuted ? (
+350:                       <>
+351:                         <BellOff className="size-3.5 text-amber-500 shrink-0" />
+352:                         Unmute
+353:                       </>
+354:                     ) : (
+355:                       <>
+356:                         <Bell className="size-3.5 text-muted-foreground shrink-0" />
+357:                         Mute
+358:                       </>
+359:                     )}
+360:                   </button>
+361: 
+362:                   {/* Block Toggle */}
+363:                   <button
+364:                     onClick={handleToggleBlock}
+365:                     className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-semibold text-foreground hover:bg-secondary rounded-xl text-left transition-colors"
+366:                   >
+367:                     {isBlocked ? (
+368:                       <>
+369:                         <UserCheck className="size-3.5 text-emerald-500 shrink-0" />
+370:                         Unblock
+371:                       </>
+372:                     ) : (
+373:                       <>
+374:                         <Ban className="size-3.5 text-destructive shrink-0" />
+375:                         Block
+376:                       </>
+377:                     )}
+378:                   </button>
+379: 
+380:                   <div className="h-px bg-border/40 my-1" />
+381: 
+382:                   {/* Clear/Delete Chat */}
+383:                   <button
+384:                     onClick={() => {
+385:                       setShowActionMenu(false);
+386:                       if (onDeleteChat) onDeleteChat();
+387:                     }}
+388:                     className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-semibold text-destructive hover:bg-destructive/10 rounded-xl text-left transition-colors"
+389:                   >
+390:                     <Trash2 className="size-3.5 shrink-0" />
+391:                     Delete Chat
+392:                   </button>
+393:                 </div>
+394:               </>
+395:             )}`;
+396: 
+397: content = content.replace(targetActionsDropdown, replacementActionsDropdown);
+398: 
+399: // 7. Enforce Telegram-style blocker checks on input bar layout
+400: content = content.replace(
+401:   `            {isBlocked ? (
+402:               <div className="rounded-[18px] border border-border/20 bg-background/85 dark:bg-zinc-950/85 backdrop-blur-md p-3 text-center text-xs font-semibold text-muted-foreground flex items-center justify-center gap-1.5 shrink-0 select-none animate-in fade-in duration-200">
+403:                 <span>🚫 You have blocked this contact.</span>
+404:                 <button 
+405:                   onClick={handleToggleBlock}
+406:                   className="text-primary hover:underline font-bold transition-all ml-1"
+407:                 >
+408:                   Unblock
+409:                 </button>
+410:               </div>
+411:             ) : (`,
+412:   `            {isBlocked ? (
+413:               <div className="rounded-[18px] border border-border/20 bg-background/85 dark:bg-zinc-950/85 backdrop-blur-md p-3 text-center text-xs font-semibold text-muted-foreground flex items-center justify-center gap-1.5 shrink-0 select-none animate-in fade-in duration-200">
+414:                 <span>🚫 You have blocked this contact.</span>
+415:                 <button 
+416:                   onClick={handleToggleBlock}
+417:                   className="text-primary hover:underline font-bold transition-all ml-1"
+418:                 >
+419:                   Unblock
+420:                 </button>
+421:               </div>
+422:             ) : isBlockedByRecipient ? (
+423:               <div className="rounded-[18px] border border-border/20 bg-background/85 dark:bg-zinc-950/85 backdrop-blur-md p-3 text-center text-xs font-semibold text-muted-foreground flex items-center justify-center gap-1.5 shrink-0 select-none animate-in fade-in duration-200">
+424:                 <span>🚫 Sending disabled. You cannot message this user.</span>
+425:               </div>
+426:             ) : (`
+427: );
+428: 
+429: fs.writeFileSync(viewPath, content.replace(/\n/g, '\r\n'), 'utf8');
+430: console.log("Successfully overhaled chat-conversation-view.tsx blocking and contacts!");
+431: 
+The above content shows the entire, complete file contents of the requested file.

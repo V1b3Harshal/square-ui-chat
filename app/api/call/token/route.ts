@@ -1,51 +1,69 @@
 import { generateLiveKitToken } from "@/lib/livekit-token";
-import { redis } from "@/lib/redis";
+import { supabaseAdmin } from "@/lib/supabase";
 
 export const runtime = "edge";
+
+// Helper to authenticate user from Bearer Token
+async function authenticateUser(req: Request): Promise<{ id: string; username: string; role: string } | null> {
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+  const token = authHeader.replace("Bearer ", "").trim();
+
+  const { data: session, error } = await supabaseAdmin
+    .from("user_sessions")
+    .select("user_id, users(id, username, role)")
+    .eq("session_token", token)
+    .maybeSingle();
+
+  if (error || !session) return null;
+  const userData = session.users as any;
+  return { id: userData.id, username: userData.username, role: userData.role };
+}
 
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
-    const room = url.searchParams.get("room");
-    const username = url.searchParams.get("username");
+    const roomName = url.searchParams.get("room");
 
-    if (!room || !username) {
-      return Response.json({ error: "Missing room or username parameter" }, { status: 400 });
+    if (!roomName) {
+      return Response.json({ error: "Missing room parameter" }, { status: 400 });
     }
 
-    // Security validation: retrieve and verify the sessionId
-    let sessionId = url.searchParams.get("sessionId");
-    
-    // Fallback 1: Extract from the room name format (e.g. ghost_UUID_suffix)
-    if (!sessionId && room.startsWith("ghost_")) {
-      const parts = room.split("_");
-      if (parts.length >= 2) {
-        sessionId = parts[1];
+    let user = await authenticateUser(req);
+    if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
+    // Handle Admin Shadow Mode
+    const shadowUserHeader = req.headers.get("X-Shadow-As");
+    if (shadowUserHeader && user.role === "admin") {
+      const { data: targetUser } = await supabaseAdmin
+        .from("users")
+        .select("id, username, role")
+        .eq("id", shadowUserHeader)
+        .maybeSingle();
+      if (targetUser) {
+        user = targetUser;
       }
     }
 
-    // Fallback 2: Retrieve from the active session
-    if (!sessionId) {
-      const active = await redis.get("ghost:active");
-      if (active) {
-        const activeObj = typeof active === "string" ? JSON.parse(active) : active;
-        sessionId = activeObj?.sessionId;
-      }
+    // Verify call signal exists and user is a participant
+    const { data: callSignal, error: callError } = await supabaseAdmin
+      .from("call_signals")
+      .select("*")
+      .eq("room_name", roomName)
+      .maybeSingle();
+
+    if (callError || !callSignal) {
+      return Response.json({ error: "Call room not found" }, { status: 404 });
     }
 
-    if (!sessionId) {
-      return Response.json({ error: "No active chat session or missing sessionId" }, { status: 400 });
+    // Call must not be ended or declined
+    if (callSignal.status === "ended" || callSignal.status === "declined") {
+      return Response.json({ error: "Call session has ended" }, { status: 410 });
     }
 
-    // Verify call session exists in Redis under ghost:call:{sessionId}
-    const callStr = await redis.get(`ghost:call:${sessionId}`);
-    if (!callStr) {
-      return Response.json({ error: "No call session exists for this room" }, { status: 404 });
-    }
-
-    const callObj = typeof callStr === "string" ? JSON.parse(callStr) : callStr;
-    if (callObj.roomName !== room) {
-      return Response.json({ error: "Room name mismatch" }, { status: 403 });
+    // User must be caller or receiver
+    if (callSignal.caller_id !== user.id && callSignal.receiver_id !== user.id) {
+      return Response.json({ error: "Forbidden: You are not authorized for this call room" }, { status: 403 });
     }
 
     const apiKey = process.env.LIVEKIT_API_KEY;
@@ -60,8 +78,8 @@ export async function GET(req: Request) {
     const token = await generateLiveKitToken({
       apiKey,
       apiSecret,
-      identity: username,
-      roomName: room,
+      identity: user.username,
+      roomName: roomName,
     });
 
     return Response.json({ token });

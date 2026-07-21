@@ -1,16 +1,12 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-sans",
-});
+import { WebVitals } from "@/components/web-vitals";
+import GlobalSquircles from "@/components/ui/GlobalSquircles";
 
 export const metadata: Metadata = {
-  title: "Hprime AI — Your Intelligent Assistant",
-  description: "Hprime AI helps you think faster, write better, and get things done. Try our AI-powered assistant today.",
+  title: "Hprime Messenger — Private & Secure Real-Time Chat",
+  description: "Hprime Messenger provides secure, private 1-on-1 messaging, voice notes, file sharing, and video calls.",
 };
 
 export default function RootLayout({
@@ -20,9 +16,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} font-sans antialiased`}>
+      <head>
+        <link rel="manifest" href="/manifest.json" />
+      </head>
+      <body className="font-sans antialiased">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
+          <WebVitals />
           {children}
+          <GlobalSquircles />
         </ThemeProvider>
       </body>
     </html>

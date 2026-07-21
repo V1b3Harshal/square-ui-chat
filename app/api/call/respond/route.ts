@@ -1,73 +1,101 @@
-import { redis, parseRedisJson } from "@/lib/redis";
+import { supabaseAdmin } from "@/lib/supabase";
 
 export const runtime = "edge";
 
+// Helper to authenticate user from Bearer Token
+async function authenticateUser(req: Request): Promise<{ id: string; role: string } | null> {
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+  const token = authHeader.replace("Bearer ", "").trim();
+
+  const { data: session, error } = await supabaseAdmin
+    .from("user_sessions")
+    .select("user_id, users(id, role)")
+    .eq("session_token", token)
+    .maybeSingle();
+
+  if (error || !session) return null;
+  const userData = session.users as any;
+  return { id: userData.id, role: userData.role };
+}
+
+// POST: Respond to an incoming call (accept, decline, or hangup)
 export async function POST(req: Request) {
   try {
-    const { sessionId, action } = await req.json();
+    let user = await authenticateUser(req);
+    if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-    if (!sessionId) return new Response("Missing sessionId", { status: 400 });
-    if (!action) return new Response("Missing action", { status: 400 });
+    const { callId, action } = await req.json();
 
-    const active = await redis.get("ghost:active");
-    const activeSession = parseRedisJson(active);
-
-    if (activeSession?.sessionId !== sessionId) {
-      return Response.json({ success: false, reason: "not_active" });
+    if (!callId || !action) {
+      return Response.json({ error: "callId and action are required" }, { status: 400 });
     }
 
-    const userName = activeSession.userName || "User";
-    const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
-    const CHAT_ID = process.env.TELEGRAM_CHAT_ID!;
-
-    const callKey = `ghost:call:${sessionId}`;
-    const callStateStr = await redis.get(callKey);
-
-    if (action === "accept") {
-      if (callStateStr) {
-        const state = typeof callStateStr === "string" ? JSON.parse(callStateStr) : callStateStr;
-        state.status = "accepted";
-        await redis.set(callKey, JSON.stringify(state), { ex: 3600 });
+    // Handle Admin Shadow Mode
+    const shadowUserHeader = req.headers.get("X-Shadow-As");
+    if (shadowUserHeader && user.role === "admin") {
+      const { data: targetUser } = await supabaseAdmin
+        .from("users")
+        .select("id, role")
+        .eq("id", shadowUserHeader)
+        .maybeSingle();
+      if (targetUser) {
+        user = targetUser;
       }
-
-      await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: CHAT_ID,
-          text: `✅ *${userName}* accepted the call and is joining!`,
-          parse_mode: "Markdown",
-        }),
-      });
-
-      return Response.json({ success: true });
-    } else if (action === "decline") {
-      await redis.del(callKey);
-
-      await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: CHAT_ID,
-          text: `❌ *${userName}* declined the call.`,
-          parse_mode: "Markdown",
-        }),
-      });
-
-      // Clear queue
-      const payload = JSON.stringify({
-        id: crypto.randomUUID(),
-        timestamp: Date.now(),
-        type: "call_ended",
-      });
-      await redis.rpush(`ghost:replies:${sessionId}`, payload);
-
-      return Response.json({ success: true });
     }
 
-    return new Response("Invalid action", { status: 400 });
-  } catch (err) {
-    console.error("Respond call error:", err);
-    return new Response("Internal Server Error", { status: 500 });
+    // Fetch call signal
+    const { data: callSignal, error: fetchError } = await supabaseAdmin
+      .from("call_signals")
+      .select("*")
+      .eq("id", callId)
+      .maybeSingle();
+
+    if (fetchError || !callSignal) {
+      return Response.json({ error: "Call not found" }, { status: 404 });
+    }
+
+    // Security check: must be participant
+    if (callSignal.caller_id !== user.id && callSignal.receiver_id !== user.id) {
+      return Response.json({ error: "Forbidden: You are not part of this call" }, { status: 403 });
+    }
+
+    let status = "ended";
+    if (action === "accept") {
+      // Receiver accepts the call
+      if (callSignal.receiver_id !== user.id) {
+        return Response.json({ error: "Only the receiver can accept a call" }, { status: 400 });
+      }
+      status = "answered";
+    } else if (action === "decline") {
+      // Receiver declines the call
+      if (callSignal.receiver_id !== user.id) {
+        return Response.json({ error: "Only the receiver can decline a call" }, { status: 400 });
+      }
+      status = "declined";
+    } else if (action === "hangup") {
+      // Either caller or receiver hangs up
+      status = "ended";
+    } else {
+      return Response.json({ error: "Invalid action" }, { status: 400 });
+    }
+
+    // Update call signal status
+    const { data: updatedCall, error: updateError } = await supabaseAdmin
+      .from("call_signals")
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq("id", callId)
+      .select("*")
+      .single();
+
+    if (updateError) {
+      console.error("[call-respond] Update error:", updateError);
+      return Response.json({ error: "Failed to update call status" }, { status: 500 });
+    }
+
+    return Response.json(updatedCall);
+  } catch (err: any) {
+    console.error("Call respond error:", err);
+    return Response.json({ error: err.message }, { status: 500 });
   }
 }

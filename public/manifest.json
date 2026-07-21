@@ -1,0 +1,17 @@
+{
+  "name": "GhostChat Messenger",
+  "short_name": "GhostChat",
+  "description": "A secure, decentralized multi-user real-time messenger with mnemonic auth.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64",
+      "type": "image/x-icon"
+    }
+  ]
+}

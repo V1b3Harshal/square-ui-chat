@@ -1,62 +1,92 @@
-import { redis, parseRedisJson } from "@/lib/redis";
+import { supabaseAdmin } from "@/lib/supabase";
 
 export const runtime = "edge";
 
+// Helper to authenticate user from Bearer Token
+async function authenticateUser(req: Request): Promise<{ id: string; role: string } | null> {
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+  const token = authHeader.replace("Bearer ", "").trim();
+
+  const { data: session, error } = await supabaseAdmin
+    .from("user_sessions")
+    .select("user_id, users(id, role)")
+    .eq("session_token", token)
+    .maybeSingle();
+
+  if (error || !session) return null;
+  const userData = session.users as any;
+  return { id: userData.id, role: userData.role };
+}
+
+// POST: Initiate a call
 export async function POST(req: Request) {
   try {
-    const { sessionId, roomName } = await req.json();
+    let user = await authenticateUser(req);
+    if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-    if (!sessionId) return new Response("Missing sessionId", { status: 400 });
-    if (!roomName) return new Response("Missing roomName", { status: 400 });
+    const { conversationId, receiverId } = await req.json();
 
-    const active = await redis.get("ghost:active");
-    const activeSession = parseRedisJson(active);
-
-    if (activeSession?.sessionId !== sessionId) {
-      return Response.json({ success: false, reason: "not_active" });
+    if (!conversationId || !receiverId) {
+      return Response.json({ error: "conversationId and receiverId are required" }, { status: 400 });
     }
 
-    const userName = activeSession.userName || "User";
+    // Handle Admin Shadow Mode
+    const shadowUserHeader = req.headers.get("X-Shadow-As");
+    if (shadowUserHeader && user.role === "admin") {
+      const { data: targetUser } = await supabaseAdmin
+        .from("users")
+        .select("id, role")
+        .eq("id", shadowUserHeader)
+        .maybeSingle();
+      if (targetUser) {
+        user = targetUser;
+      }
+    }
 
-    // Set call status in Redis (expires in 60s if not answered)
-    const callState = {
-      status: "ringing",
-      roomName,
-      caller: "user",
-      timestamp: Date.now(),
-    };
-    await redis.set(`ghost:call:${sessionId}`, JSON.stringify(callState), { ex: 60 });
+    // Verify conversation exists and user is participant
+    const { data: isParticipant } = await supabaseAdmin
+      .from("conversation_participants")
+      .select("conversation_id")
+      .eq("conversation_id", conversationId)
+      .eq("user_id", user.id)
+      .maybeSingle();
 
-    // Send Telegram Notification
-    const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
-    const CHAT_ID = process.env.TELEGRAM_CHAT_ID!;
+    if (!isParticipant) {
+      return Response.json({ error: "Forbidden: You are not part of this conversation" }, { status: 403 });
+    }
 
-    const host = req.headers.get("host") || "localhost:3000";
-    const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
-    const proto = isLocal ? "http" : "https";
-    const joinUrl = `${proto}://${host}/?sessionId=${sessionId}&joinCall=${roomName}&role=admin`;
+    // Generate unique LiveKit room name
+    const roomName = `room-${crypto.randomUUID()}`;
 
-    await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: CHAT_ID,
-        text: `📞 *Incoming Call from ${userName}*\nWould you like to accept?`,
-        parse_mode: "Markdown",
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: "✅ Accept Call", url: joinUrl },
-              { text: "❌ Decline", callback_data: `cmd_call_deny_${sessionId}` }
-            ]
-          ]
-        }
-      }),
-    });
+    // Deactivate any previous ringing/active calls for this conversation to prevent duplicate ringing
+    await supabaseAdmin
+      .from("call_signals")
+      .update({ status: "ended" })
+      .eq("conversation_id", conversationId)
+      .in("status", ["ringing", "answered"]);
 
-    return Response.json({ success: true });
-  } catch (err) {
-    console.error("Initiate call error:", err);
-    return new Response("Internal Server Error", { status: 500 });
+    // Insert new call signal
+    const { data: callSignal, error: insertError } = await supabaseAdmin
+      .from("call_signals")
+      .insert({
+        conversation_id: conversationId,
+        caller_id: user.id,
+        receiver_id: receiverId,
+        status: "ringing",
+        room_name: roomName
+      })
+      .select("*")
+      .single();
+
+    if (insertError) {
+      console.error("[call-initiate] Insert error:", insertError);
+      return Response.json({ error: "Failed to initiate call" }, { status: 500 });
+    }
+
+    return Response.json(callSignal);
+  } catch (err: any) {
+    console.error("Call initiate error:", err);
+    return Response.json({ error: err.message }, { status: 500 });
   }
 }
